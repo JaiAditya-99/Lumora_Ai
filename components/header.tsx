@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { Logo } from "./logo";
 
-const links = [{ href: "/features", label: "Features" }, { href: "/voice", label: "Voice" }, { href: "/how-it-works", label: "How it works" }, { href: "/about", label: "About" }, { href: "/accessibility", label: "Accessibility" }, { href: "/contact", label: "Contact" }];
+const links = [{ href: "/voice", label: "Voice" }, { href: "/assist", label: "Tools" }, { href: "/location", label: "Location" }, { href: "/emergency", label: "SOS" }, { href: "/download", label: "Get App" }, { href: "/accessibility", label: "Accessibility" }];
 
 export function Header() {
   const [open, setOpen] = useState(false);

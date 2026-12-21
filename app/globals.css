@@ -3,24 +3,25 @@
 @tailwind utilities;
 
 :root { color-scheme: light; }
-html { scroll-behavior: smooth; }
-body { @apply bg-white text-ink antialiased; }
+html { scroll-behavior: smooth; font-size: 100%; }
+body { @apply bg-white text-ink text-base antialiased sm:text-[17px]; }
 ::selection { @apply bg-brand-100 text-brand-900; }
-*:focus-visible { outline: 3px solid #F2A900; outline-offset: 3px; }
+*:focus-visible { outline: 4px solid #F2A900; outline-offset: 3px; }
 @layer components {
   .container-page { @apply mx-auto w-full max-w-6xl px-5 sm:px-8 lg:px-10; }
-  .section { @apply py-16 sm:py-20 lg:py-24; }
-  .eyebrow { @apply mb-4 text-sm font-bold uppercase tracking-[0.16em] text-brand-700; }
-  .display { @apply text-4xl font-bold leading-[1.05] tracking-[-0.035em] text-navy-900 sm:text-5xl lg:text-6xl; }
+  .section { @apply py-14 sm:py-16 lg:py-20; }
+  .eyebrow { @apply mb-3 text-sm font-bold uppercase tracking-[0.16em] text-brand-700; }
+  .display { @apply text-4xl font-bold leading-[1.08] tracking-[-0.03em] text-navy-900 sm:text-5xl lg:text-6xl; }
   .title { @apply text-3xl font-bold leading-tight tracking-[-0.025em] text-navy-900 sm:text-4xl; }
-  .lede { @apply mt-5 max-w-2xl text-lg leading-8 text-muted sm:text-xl; }
-  .button { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-3 text-base font-bold transition-colors; }
+  .lede { @apply mt-4 max-w-2xl text-lg leading-8 text-muted sm:text-xl; }
+  .button { @apply inline-flex min-h-12 items-center justify-center gap-2.5 rounded-xl px-6 py-3 text-base font-bold transition-colors; }
   .button-primary { @apply button bg-brand-700 text-white hover:bg-brand-800; }
-  .button-secondary { @apply button border border-navy-900 bg-white text-navy-900 hover:bg-slate-100; }
-  .card { @apply rounded-xl border border-line bg-white p-6 shadow-soft; }
-  .field { @apply mt-2 min-h-11 w-full rounded-lg border border-slate-400 bg-white px-4 py-3 text-base text-ink placeholder:text-slate-500; }
+  .button-secondary { @apply button border-2 border-navy-900 bg-white text-navy-900 hover:bg-slate-100; }
+  .card { @apply rounded-2xl border-2 border-line bg-white p-6 shadow-soft; }
+  .action-tile { @apply flex min-h-[132px] flex-col justify-between rounded-2xl border-2 border-line bg-white p-6 text-left shadow-soft transition-colors hover:border-brand-700 hover:bg-brand-50 focus-visible:border-brand-700 focus-visible:bg-brand-50; }
+  .field { @apply mt-2 min-h-12 w-full rounded-xl border-2 border-slate-500 bg-white px-4 py-3 text-base text-ink placeholder:text-slate-500; }
   .label { @apply text-base font-bold text-navy-900; }
-  .status { @apply inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-bold; }
+  .status { @apply inline-flex items-center gap-2 rounded-full border-2 px-3.5 py-1.5 text-sm font-bold; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
