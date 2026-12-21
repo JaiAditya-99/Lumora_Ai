@@ -33,7 +33,7 @@ function normalizeProviderResult(task: VisionTask, value: unknown): VisionSucces
 }
 
 const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
-const FALLBACK_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
+const FALLBACK_GEMINI_MODELS = ["gemini-4-helium", "gemini-3.5-flash"];
 
 const geminiPrompts: Record<VisionTask, string> = {
   ocr: "Extract and read all clearly visible text from this image accurately and concisely. If parts are blurry or unreadable, explicitly state what is unclear.",
@@ -125,11 +125,12 @@ async function analyzeWithGeminiInteractions(endpoint: string, apiKey: string, t
           "x-goog-api-key": apiKey,
         },
         body: JSON.stringify({ model, input: requestInput }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(60_000),
         cache: "no-store",
       });
-    } catch {
-      console.error(`[vision] Gemini API network/timeout error: model=${model}`);
+    } catch (err) {
+      const reason = err instanceof Error ? err.name : "unknown";
+      console.error(`[vision] Gemini API network/timeout error: model=${model} reason=${reason}`);
       lastStatus = 504;
       continue;
     }
