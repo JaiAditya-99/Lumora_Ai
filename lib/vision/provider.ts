@@ -130,7 +130,10 @@ async function analyzeWithGeminiInteractions(endpoint: string, apiKey: string, t
     return { error: "The vision provider timed out or is unavailable.", status: 504 };
   }
 
-  if (!response.ok) return { error: "The vision provider rejected the request.", status: 502 };
+  if (!response.ok) {
+    console.error(`[vision] Gemini API error: status=${response.status} model=${model}`);
+    return { error: `The vision provider rejected the request (HTTP ${response.status}).`, status: 502 };
+  }
   let payload: unknown;
   try {
     payload = await response.json();
@@ -169,7 +172,10 @@ export async function analyzeImage(task: VisionTask, file: File): Promise<Vision
     return { error: "The vision provider timed out or is unavailable.", status: 504 };
   }
 
-  if (!response.ok) return { error: "The vision provider rejected the request.", status: 502 };
+  if (!response.ok) {
+    console.error(`[vision] Provider API error: status=${response.status}`);
+    return { error: `The vision provider rejected the request (HTTP ${response.status}).`, status: 502 };
+  }
   let payload: unknown;
   try {
     payload = await response.json();
