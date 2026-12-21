@@ -32,10 +32,125 @@ function normalizeProviderResult(task: VisionTask, value: unknown): VisionSucces
   return { task, text, ...(task === "medicine" ? { informationalOnly: true } : {}) };
 }
 
+const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+
+const geminiPrompts: Record<VisionTask, string> = {
+  ocr: "Extract and read all clearly visible text from this image accurately and concisely. If parts are blurry or unreadable, explicitly state what is unclear.",
+  "object-recognition": "Describe the main objects, layout, and surroundings in this image clearly and concisely for a blind or visually impaired user. State any uncertainty.",
+  currency: "Identify the currency type, country, and denomination shown in this image. If the denomination or side is unclear or partially obscured, say so clearly instead of guessing.",
+  medicine: "Read only the clearly visible text from this medicine package (name, active ingredient, strength, expiry date, and printed warnings). Explicitly note anything illegible. Do not guess or give medical or dosage advice.",
+};
+
+function isGeminiInteractionsEndpoint(endpoint: string): boolean {
+  try {
+    const parsed = new URL(endpoint);
+    return parsed.hostname === "generativelanguage.googleapis.com" && parsed.pathname.includes("/interactions");
+  } catch {
+    return false;
+  }
+}
+
+function extractGeminiText(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as Record<string, unknown>;
+
+  if (typeof record.output_text === "string" && record.output_text.trim()) {
+    return record.output_text.trim();
+  }
+
+  if (Array.isArray(record.outputs)) {
+    const parts: string[] = [];
+    for (const item of record.outputs) {
+      if (!item || typeof item !== "object") continue;
+      const entry = item as Record<string, unknown>;
+      if (typeof entry.text === "string" && entry.text.trim()) {
+        parts.push(entry.text.trim());
+      } else if (Array.isArray(entry.content)) {
+        for (const block of entry.content) {
+          if (block && typeof block === "object") {
+            const b = block as Record<string, unknown>;
+            if (typeof b.text === "string" && b.text.trim()) parts.push(b.text.trim());
+          }
+        }
+      }
+    }
+    if (parts.length > 0) return parts.join("\n");
+  }
+
+  if (Array.isArray(record.candidates)) {
+    const first = record.candidates[0] as Record<string, unknown> | undefined;
+    const content = first?.content as Record<string, unknown> | undefined;
+    if (Array.isArray(content?.parts)) {
+      const parts = content.parts
+        .map((p) => (p && typeof p === "object" && typeof (p as Record<string, unknown>).text === "string" ? ((p as Record<string, unknown>).text as string).trim() : ""))
+        .filter(Boolean);
+      if (parts.length > 0) return parts.join("\n");
+    }
+  }
+
+  return null;
+}
+
+async function detectImageMimeType(file: File): Promise<string> {
+  if (file.type && /^image\/(jpeg|png|gif|webp)$/i.test(file.type)) return file.type;
+  const bytes = new Uint8Array(await file.slice(0, 32).arrayBuffer());
+  const starts = (values: number[]) => values.every((value, index) => bytes[index] === value);
+  if (starts([0xff, 0xd8, 0xff])) return "image/jpeg";
+  if (starts([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
+  if (starts([0x47, 0x49, 0x46, 0x38])) return "image/gif";
+  if (starts([0x52, 0x49, 0x46, 0x46]) && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return "image/webp";
+  return "image/jpeg";
+}
+
+async function analyzeWithGeminiInteractions(endpoint: string, apiKey: string, task: VisionTask, file: File): Promise<VisionSuccess | VisionFailure> {
+  const model = process.env.LUMORA_VISION_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const mimeType = await detectImageMimeType(file);
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const base64Data = buffer.toString("base64");
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      body: JSON.stringify({
+        model,
+        input: [
+          { type: "text", text: geminiPrompts[task] },
+          { type: "image", data: base64Data, mime_type: mimeType },
+        ],
+      }),
+      signal: AbortSignal.timeout(30_000),
+      cache: "no-store",
+    });
+  } catch {
+    return { error: "The vision provider timed out or is unavailable.", status: 504 };
+  }
+
+  if (!response.ok) return { error: "The vision provider rejected the request.", status: 502 };
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    return { error: "The vision provider returned an invalid response.", status: 502 };
+  }
+
+  const text = extractGeminiText(payload);
+  if (!text) return { error: "The vision provider returned no usable result.", status: 502 };
+  return { data: { task, text, ...(task === "medicine" ? { informationalOnly: true } : {}) }, status: 200 };
+}
+
 export async function analyzeImage(task: VisionTask, file: File): Promise<VisionSuccess | VisionFailure> {
-  const endpoint = process.env.LUMORA_VISION_API_URL;
-  const apiKey = process.env.LUMORA_VISION_API_KEY;
+  const endpoint = process.env.LUMORA_VISION_API_URL?.trim();
+  const apiKey = process.env.LUMORA_VISION_API_KEY?.trim();
   if (!endpoint || !apiKey) return { error: "Vision provider is not configured.", status: 503 };
+
+  if (isGeminiInteractionsEndpoint(endpoint)) {
+    return analyzeWithGeminiInteractions(endpoint, apiKey, task, file);
+  }
 
   const body = new FormData();
   body.append("task", task);
