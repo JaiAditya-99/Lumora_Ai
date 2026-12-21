@@ -33,6 +33,7 @@ function normalizeProviderResult(task: VisionTask, value: unknown): VisionSucces
 }
 
 const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+const FALLBACK_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"];
 
 const geminiPrompts: Record<VisionTask, string> = {
   ocr: "Extract and read all clearly visible text from this image accurately and concisely. If parts are blurry or unreadable, explicitly state what is unclear.",
@@ -103,47 +104,61 @@ async function detectImageMimeType(file: File): Promise<string> {
 }
 
 async function analyzeWithGeminiInteractions(endpoint: string, apiKey: string, task: VisionTask, file: File): Promise<VisionSuccess | VisionFailure> {
-  const model = process.env.LUMORA_VISION_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const primaryModel = process.env.LUMORA_VISION_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const modelsToTry = [primaryModel, ...FALLBACK_GEMINI_MODELS.filter((m) => m !== primaryModel)];
   const mimeType = await detectImageMimeType(file);
   const buffer = Buffer.from(await file.arrayBuffer());
   const base64Data = buffer.toString("base64");
+  const requestInput = [
+    { type: "text", text: geminiPrompts[task] },
+    { type: "image", data: base64Data, mime_type: mimeType },
+  ];
 
-  let response: Response;
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        model,
-        input: [
-          { type: "text", text: geminiPrompts[task] },
-          { type: "image", data: base64Data, mime_type: mimeType },
-        ],
-      }),
-      signal: AbortSignal.timeout(30_000),
-      cache: "no-store",
-    });
-  } catch {
+  let lastStatus = 502;
+  for (const model of modelsToTry) {
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify({ model, input: requestInput }),
+        signal: AbortSignal.timeout(30_000),
+        cache: "no-store",
+      });
+    } catch {
+      console.error(`[vision] Gemini API network/timeout error: model=${model}`);
+      lastStatus = 504;
+      continue;
+    }
+
+    if (!response.ok) {
+      lastStatus = response.status;
+      console.error(`[vision] Gemini API error: status=${response.status} model=${model}`);
+      if (response.status === 503 || response.status === 429 || response.status === 404) {
+        continue;
+      }
+      return { error: `The vision provider rejected the request (HTTP ${response.status}).`, status: 502 };
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      return { error: "The vision provider returned an invalid response.", status: 502 };
+    }
+
+    const text = extractGeminiText(payload);
+    if (!text) return { error: "The vision provider returned no usable result.", status: 502 };
+    return { data: { task, text, ...(task === "medicine" ? { informationalOnly: true } : {}) }, status: 200 };
+  }
+
+  if (lastStatus === 504) {
     return { error: "The vision provider timed out or is unavailable.", status: 504 };
   }
-
-  if (!response.ok) {
-    console.error(`[vision] Gemini API error: status=${response.status} model=${model}`);
-    return { error: `The vision provider rejected the request (HTTP ${response.status}).`, status: 502 };
-  }
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return { error: "The vision provider returned an invalid response.", status: 502 };
-  }
-
-  const text = extractGeminiText(payload);
-  if (!text) return { error: "The vision provider returned no usable result.", status: 502 };
-  return { data: { task, text, ...(task === "medicine" ? { informationalOnly: true } : {}) }, status: 200 };
+  return { error: `The vision provider is temporarily unavailable (HTTP ${lastStatus}). Please try again shortly.`, status: 503 };
 }
 
 export async function analyzeImage(task: VisionTask, file: File): Promise<VisionSuccess | VisionFailure> {
