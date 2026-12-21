@@ -1,8 +1,8 @@
 import { GEMINI_FUNCTION_DECLARATIONS, validateToolCall } from "./tools";
 import type { ValidatedToolCall, VoiceApiRequest, VoiceApiResponse } from "./types";
 
-const DEFAULT_VOICE_MODEL = "gemini-2.5-flash";
-const FALLBACK_VOICE_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-3.5-flash"];
+const DEFAULT_VOICE_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_VOICE_MODELS = ["gemini-4-hydrogen", "gemini-4-helium", "gemini-3.5-flash"];
 
 function getGeminiApiKey(): string | null {
   return (

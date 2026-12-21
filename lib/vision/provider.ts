@@ -32,8 +32,8 @@ function normalizeProviderResult(task: VisionTask, value: unknown): VisionSucces
   return { task, text, ...(task === "medicine" ? { informationalOnly: true } : {}) };
 }
 
-const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
-const FALLBACK_GEMINI_MODELS = ["gemini-4-helium", "gemini-3.5-flash"];
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const FALLBACK_GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-4-helium", "gemini-3.5-flash"];
 
 const geminiPrompts: Record<VisionTask, string> = {
   ocr: "Extract and read all clearly visible text from this image accurately and concisely. If parts are blurry or unreadable, explicitly state what is unclear.",
