@@ -59,6 +59,31 @@ function extractGeminiText(payload: unknown): string | null {
     return record.output_text.trim();
   }
 
+  // Gemini Interactions API v1 format: steps[{ type: "model_output", content: [{ type: "text", text }] }]
+  if (Array.isArray(record.steps)) {
+    const parts: string[] = [];
+    for (const step of record.steps) {
+      if (!step || typeof step !== "object") continue;
+      const entry = step as Record<string, unknown>;
+      if (entry.type !== "model_output") continue;
+      if (typeof entry.text === "string" && entry.text.trim()) {
+        parts.push(entry.text.trim());
+      } else if (Array.isArray(entry.content)) {
+        for (const block of entry.content) {
+          if (block && typeof block === "object") {
+            const b = block as Record<string, unknown>;
+            if (b.type === "text" && typeof b.text === "string" && b.text.trim()) {
+              parts.push(b.text.trim());
+            } else if (!b.type && typeof b.text === "string" && b.text.trim()) {
+              parts.push(b.text.trim());
+            }
+          }
+        }
+      }
+    }
+    if (parts.length > 0) return parts.join("\n");
+  }
+
   if (Array.isArray(record.outputs)) {
     const parts: string[] = [];
     for (const item of record.outputs) {
