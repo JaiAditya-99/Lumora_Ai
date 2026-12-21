@@ -6,11 +6,12 @@ import { Mic, MicOff, RotateCcw, VolumeX } from "lucide-react";
 import { useVoice } from "./voice-provider";
 
 const STATE_LABELS: Record<string, string> = {
-  idle: "Ready",
+  idle: "Ready · Hold Space",
   listening: "Listening…",
   processing: "Thinking…",
   executing: "Running…",
   speaking: "Speaking",
+  interrupted: "Stopped",
   awaiting_confirmation: "Confirm",
   awaiting_image: "Camera open",
   error: "Error",
@@ -41,7 +42,7 @@ export function VoiceDock() {
       <button
         type="button"
         onClick={toggleListening}
-        aria-label={isListening ? "Stop Lumora Voice listening" : "Activate Lumora Voice microphone (Alt+M)"}
+        aria-label={isListening ? "Stop Lumora Voice listening" : "Activate Lumora Voice microphone (Hold Spacebar or press Alt+M)"}
         aria-pressed={isListening}
         className={`grid h-12 w-12 shrink-0 place-items-center rounded-full text-white transition-colors ${
           isListening

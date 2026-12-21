@@ -95,7 +95,7 @@ export function AudioWaveform({
         ? "bg-navy-800"
         : state === "processing" || state === "executing"
           ? "bg-amber-800"
-          : state === "awaiting_confirmation" || state === "error"
+          : state === "interrupted" || state === "awaiting_confirmation" || state === "error"
             ? "bg-danger-600"
             : "bg-slate-300";
 

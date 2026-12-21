@@ -31,6 +31,7 @@ const STATE_CONFIG: Record<VoiceState, { label: string; badgeClass: string }> = 
   processing: { label: "Processing", badgeClass: "border-amber-800 bg-amber-100 text-amber-800" },
   executing: { label: "Executing", badgeClass: "border-amber-800 bg-amber-100 text-amber-800" },
   speaking: { label: "Speaking", badgeClass: "border-navy-800 bg-slate-100 text-navy-900" },
+  interrupted: { label: "Interrupted", badgeClass: "border-danger-700 bg-danger-50 text-danger-900" },
   awaiting_confirmation: { label: "Confirmation Needed", badgeClass: "border-danger-700 bg-danger-50 text-danger-900" },
   awaiting_image: { label: "Waiting for Camera", badgeClass: "border-brand-600 bg-brand-50 text-brand-900" },
   error: { label: "Error", badgeClass: "border-danger-700 bg-danger-50 text-danger-900" },
@@ -62,6 +63,7 @@ export function VoicePanel() {
     remainingTextAvailable,
     pendingAction,
     toggleListening,
+    interrupt,
     stopSpeakingNow,
     repeatLastResponse,
     readRemainingText,
@@ -185,12 +187,12 @@ export function VoicePanel() {
 
           <p className="mt-4 text-base font-bold text-navy-900">
             {isListening
-              ? "Listening… tap to stop"
+              ? "Listening… release Spacebar or tap to process"
               : isSpeaking
-                ? "Speaking… tap to interrupt & listen"
+                ? "Speaking… press Spacebar or Escape to interrupt"
                 : isBusy
-                  ? "Processing your request…"
-                  : "Tap microphone or press Alt+M"}
+                  ? "Processing… press Spacebar or Escape to cancel"
+                  : "Hold Spacebar to speak, or tap microphone (Alt+M)"}
           </p>
 
           <div className="mt-4 w-full max-w-md rounded-xl bg-canvas px-4 py-2">
@@ -206,12 +208,12 @@ export function VoicePanel() {
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
-            onClick={stopSpeakingNow}
-            disabled={!isSpeaking}
+            onClick={isBusy ? interrupt : stopSpeakingNow}
+            disabled={!isSpeaking && !isBusy}
             className="button-secondary disabled:opacity-50"
           >
             <VolumeX size={18} aria-hidden="true" />
-            Stop speaking
+            {isBusy ? "Cancel request" : "Stop speaking"}
           </button>
           <button
             type="button"

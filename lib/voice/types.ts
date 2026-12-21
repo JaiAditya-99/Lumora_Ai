@@ -17,6 +17,7 @@ export type VoiceState =
   | "processing"
   | "executing"
   | "speaking"
+  | "interrupted"
   | "awaiting_confirmation"
   | "awaiting_image"
   | "error";

@@ -53,9 +53,10 @@ type VoiceContextValue = {
   remainingTextAvailable: boolean;
   pendingAction: PendingAction;
   lastVisionResult: LastVisionResult | null;
-  startListening: () => void;
+  startListening: (opts?: { announceListening?: boolean; pushToTalk?: boolean }) => void;
   stopListening: () => void;
   toggleListening: () => void;
+  interrupt: () => void;
   stopSpeakingNow: () => void;
   repeatLastResponse: () => void;
   readRemainingText: () => void;
@@ -87,7 +88,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   const [state, setState] = useState<VoiceState>("idle");
-  const [statusMessage, setStatusMessage] = useState("Lumora Voice is ready. Tap the microphone or press Alt+M to speak.");
+  const [statusMessage, setStatusMessage] = useState(
+    "Lumora Voice is ready. Hold Spacebar and speak a command anytime.",
+  );
   const [interimTranscript, setInterimTranscript] = useState("");
   const [messages, setMessages] = useState<VoiceMessage[]>([]);
   const [lastAssistantText, setLastAssistantText] = useState("");
@@ -121,7 +124,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const chunksRef = useRef<string[]>([]);
   const chunkIndexRef = useRef(0);
   const pathnameRef = useRef(pathname || "/");
-  const startListeningRef = useRef<() => void>(() => {});
+  const startListeningRef = useRef<(opts?: { announceListening?: boolean; pushToTalk?: boolean }) => void>(() => {});
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const spaceHeldRef = useRef(false);
+  const spaceCancelledRef = useRef(false);
+  const listeningCueTimerRef = useRef<number | null>(null);
+  const interruptResetTimerRef = useRef<number | null>(null);
+  const startupAnnouncedRef = useRef(false);
+
+  const transitionTo = useCallback((next: VoiceState, message?: string) => {
+    stateRef.current = next;
+    setState(next);
+    if (message !== undefined) setStatusMessage(message);
+  }, []);
 
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
@@ -161,9 +176,27 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+
+    if (!startupAnnouncedRef.current) {
+      startupAnnouncedRef.current = true;
+      const readyText = "Lumora Voice is ready. Hold Spacebar and speak a command anytime.";
+      setStatusMessage(readyText);
+      // Best-effort startup announcement; browsers may block autoplay before a user gesture.
+      if (isSpeechSynthesisSupported()) {
+        try {
+          speakText(readyText, { lang: languageRef.current, rate: speechRateRef.current });
+        } catch {
+          // Ignore autoplay restrictions gracefully.
+        }
+      }
+    }
+
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
+      if (listeningCueTimerRef.current !== null) window.clearTimeout(listeningCueTimerRef.current);
+      if (interruptResetTimerRef.current !== null) window.clearTimeout(interruptResetTimerRef.current);
+      abortControllerRef.current?.abort();
       recognitionRef.current?.stop();
       stopSpeech();
     };
@@ -525,10 +558,16 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       formData.append("image", file);
 
       try {
+        abortControllerRef.current?.abort();
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+
         const response = await fetch(`/api/vision/${task}`, {
           method: "POST",
           body: formData,
+          signal: controller.signal,
         });
+        if (controller.signal.aborted) return;
         const data = (await response.json().catch(() => ({}))) as {
           error?: string;
           result?: { text?: string; informationalOnly?: boolean };
@@ -586,11 +625,16 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           status: "ok",
         });
         speak(spokenOutput, { continueHandsFree: true });
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
         const msg = "Could not connect to the vision service. Please check your internet connection and try again.";
         appendMessage("assistant", msg, { status: "error" });
-        setState("error");
+        transitionTo("error", msg);
         speak(msg, { continueHandsFree: true });
+      } finally {
+        abortControllerRef.current = null;
       }
     },
     [appendMessage, pendingVisionTask, speak],
@@ -638,10 +682,14 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       }
 
       // Ask server-side Gemini Function Calling agent first.
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
       try {
         const response = await fetch("/api/voice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             message: cleaned,
             history: messagesRef.current
@@ -651,6 +699,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
             context: ctx,
           }),
         });
+        if (controller.signal.aborted) return;
 
         const data = (await response.json().catch(() => ({}))) as VoiceApiResponse;
         if (response.ok && data.source === "gemini") {
@@ -666,8 +715,15 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           speak(reply, { continueHandsFree: true });
           return;
         }
-      } catch {
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
         // Fall through to deterministic offline/local parser.
+      } finally {
+        if (abortControllerRef.current === controller) {
+          abortControllerRef.current = null;
+        }
       }
 
       // Graceful fallback to local parser if Gemini is unavailable.
@@ -691,94 +747,190 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     [appendMessage, runToolCall, speak],
   );
 
-  const stopListening = useCallback(() => {
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // Safe no-op.
+  const interrupt = useCallback(() => {
+    if (listeningCueTimerRef.current !== null) {
+      window.clearTimeout(listeningCueTimerRef.current);
+      listeningCueTimerRef.current = null;
     }
-    recognitionRef.current = null;
-    setInterimTranscript("");
-    setState(pendingActionRef.current ? "awaiting_confirmation" : "idle");
-    setStatusMessage("Listening stopped.");
-  }, []);
-
-  const startListening = useCallback(() => {
-    if (!isSpeechRecognitionSupported()) {
-      const msg =
-        "Speech recognition is not supported by this browser. You can still type your command below and hear spoken responses.";
-      setState("error");
-      setStatusMessage(msg);
-      speak(msg, { recordAsLast: false });
-      return;
+    if (interruptResetTimerRef.current !== null) {
+      window.clearTimeout(interruptResetTimerRef.current);
+      interruptResetTimerRef.current = null;
     }
-
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
     stopSpeech();
+    if (recognitionRef.current) {
+      const rec = recognitionRef.current;
+      recognitionRef.current = null;
+      try {
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        rec.abort?.();
+        rec.stop();
+      } catch {
+        // Safe no-op.
+      }
+    }
+    setInterimTranscript("");
+    transitionTo("interrupted", "Stopped.");
+    interruptResetTimerRef.current = window.setTimeout(() => {
+      interruptResetTimerRef.current = null;
+      if (stateRef.current === "interrupted") {
+        transitionTo(
+          pendingActionRef.current ? "awaiting_confirmation" : "idle",
+          "Lumora Voice is ready. Hold Spacebar and speak a command anytime.",
+        );
+      }
+    }, 800);
+  }, [transitionTo]);
+
+  const stopListening = useCallback(() => {
+    if (listeningCueTimerRef.current !== null) {
+      window.clearTimeout(listeningCueTimerRef.current);
+      listeningCueTimerRef.current = null;
+    }
     try {
       recognitionRef.current?.stop();
     } catch {
       // Safe no-op.
     }
+    setInterimTranscript("");
+    if (stateRef.current === "listening") {
+      transitionTo("processing", "Processing your command…");
+    }
+  }, [transitionTo]);
 
-    const recognition = createSpeechRecognition(languageRef.current);
-    if (!recognition) return;
-
-    let finalTranscript = "";
-    let hadError = false;
-
-    recognition.onstart = () => {
-      setState("listening");
-      setInterimTranscript("");
-      setStatusMessage("Listening… speak your command now.");
-    };
-
-    recognition.onresult = (event) => {
-      let interim = "";
-      for (let i = event.resultIndex ?? 0; i < event.results.length; i += 1) {
-        const res = event.results[i];
-        const piece = res?.[0]?.transcript ?? "";
-        if (res?.isFinal) {
-          finalTranscript += `${piece} `;
-        } else {
-          interim += piece;
-        }
-      }
-      setInterimTranscript(interim.trim() || finalTranscript.trim());
-    };
-
-    recognition.onerror = (event) => {
-      hadError = true;
-      const code = event.error || "unknown";
-      const friendly = explainSpeechError(code);
-      if (code === "no-speech" && handsFreeRef.current) {
-        setState("idle");
-        setStatusMessage(friendly);
+  const startListening = useCallback(
+    (opts?: { announceListening?: boolean; pushToTalk?: boolean }) => {
+      if (recognitionRef.current) {
         return;
       }
-      setState("error");
-      setStatusMessage(friendly);
-      speak(friendly, { recordAsLast: false });
-    };
-
-    recognition.onend = () => {
-      recognitionRef.current = null;
-      const cleaned = finalTranscript.trim();
-      if (cleaned) {
-        void submitCommand(cleaned);
-      } else if (!hadError) {
-        setState(pendingActionRef.current ? "awaiting_confirmation" : "idle");
-        setInterimTranscript("");
+      if (!isSpeechRecognitionSupported()) {
+        const msg =
+          "Speech recognition is not supported by this browser. You can still type your command below and hear spoken responses.";
+        transitionTo("error", msg);
+        speak(msg, { recordAsLast: false });
+        return;
       }
-    };
 
-    recognitionRef.current = recognition;
-    try {
-      recognition.start();
-    } catch {
-      setState("error");
-      setStatusMessage("Could not start microphone listening. Please try again.");
-    }
-  }, [speak, submitCommand]);
+      if (listeningCueTimerRef.current !== null) {
+        window.clearTimeout(listeningCueTimerRef.current);
+        listeningCueTimerRef.current = null;
+      }
+      if (interruptResetTimerRef.current !== null) {
+        window.clearTimeout(interruptResetTimerRef.current);
+        interruptResetTimerRef.current = null;
+      }
+
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      stopSpeech();
+
+      const beginRecognition = () => {
+        // If user already released Spacebar during the brief cue, do not start mic.
+        if (opts?.pushToTalk && !spaceHeldRef.current) {
+          transitionTo(pendingActionRef.current ? "awaiting_confirmation" : "idle");
+          return;
+        }
+        if (recognitionRef.current) return;
+
+        const recognition = createSpeechRecognition(languageRef.current);
+        if (!recognition) return;
+
+        let finalTranscript = "";
+        let hadError = false;
+
+        recognition.onstart = () => {
+          transitionTo(
+            "listening",
+            opts?.pushToTalk
+              ? "I'm listening… release Spacebar when you're done."
+              : "Listening… speak your command now.",
+          );
+          setInterimTranscript("");
+        };
+
+        recognition.onresult = (event) => {
+          let interim = "";
+          for (let i = event.resultIndex ?? 0; i < event.results.length; i += 1) {
+            const res = event.results[i];
+            const piece = res?.[0]?.transcript ?? "";
+            if (res?.isFinal) {
+              finalTranscript += `${piece} `;
+            } else {
+              interim += piece;
+            }
+          }
+          setInterimTranscript(interim.trim() || finalTranscript.trim());
+        };
+
+        recognition.onerror = (event) => {
+          hadError = true;
+          const code = event.error || "unknown";
+          const friendly = explainSpeechError(code);
+          if (code === "aborted") {
+            return;
+          }
+          if (code === "no-speech" && (handsFreeRef.current || opts?.pushToTalk)) {
+            transitionTo("idle", friendly);
+            return;
+          }
+          transitionTo("error", friendly);
+          speak(friendly, { recordAsLast: false });
+        };
+
+        recognition.onend = () => {
+          recognitionRef.current = null;
+          spaceHeldRef.current = false;
+          const cleaned = finalTranscript.trim();
+          if (cleaned) {
+            void submitCommand(cleaned);
+          } else if (!hadError && stateRef.current !== "interrupted") {
+            transitionTo(pendingActionRef.current ? "awaiting_confirmation" : "idle");
+            setInterimTranscript("");
+          }
+        };
+
+        recognitionRef.current = recognition;
+        try {
+          recognition.start();
+        } catch {
+          recognitionRef.current = null;
+          transitionTo("error", "Could not start microphone listening. Please try again.");
+        }
+      };
+
+      if (opts?.announceListening && isSpeechSynthesisSupported()) {
+        transitionTo("listening", "I'm listening…");
+        let started = false;
+        const startOnce = () => {
+          if (started) return;
+          started = true;
+          if (listeningCueTimerRef.current !== null) {
+            window.clearTimeout(listeningCueTimerRef.current);
+            listeningCueTimerRef.current = null;
+          }
+          beginRecognition();
+        };
+        const spoke = speakText("I'm listening", {
+          lang: languageRef.current,
+          rate: Math.min(1.4, Math.max(1.0, speechRateRef.current)),
+          onEnd: startOnce,
+          onError: startOnce,
+        });
+        if (!spoke) {
+          startOnce();
+          return;
+        }
+        // Safety fallback so recording starts promptly even if browser delays TTS onEnd.
+        listeningCueTimerRef.current = window.setTimeout(startOnce, 650);
+      } else {
+        beginRecognition();
+      }
+    },
+    [speak, submitCommand, transitionTo],
+  );
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -828,19 +980,107 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     [speak],
   );
 
-  // Global keyboard shortcuts: Alt+M toggles listening, Escape stops speaking.
+  // Global keyboard shortcuts:
+  // - SPACEBAR (hold to talk, release to send; press while busy/speaking to interrupt)
+  // - Alt+M (toggle listening)
+  // - Escape (interrupt ongoing speech or processing)
   useEffect(() => {
+    function isEditableTarget(target: EventTarget | null): boolean {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (target.isContentEditable) return true;
+      if (target.getAttribute("role") === "textbox") return true;
+      return false;
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       if (event.altKey && (event.key === "m" || event.key === "M")) {
         event.preventDefault();
         toggleListening();
-      } else if (event.key === "Escape" && stateRef.current === "speaking") {
-        stopSpeakingNow();
+        return;
+      }
+
+      if (event.key === "Escape") {
+        const current = stateRef.current;
+        if (current === "speaking" || current === "processing" || current === "executing" || current === "listening") {
+          event.preventDefault();
+          interrupt();
+        }
+        return;
+      }
+
+      if (event.code === "Space" && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (isEditableTarget(event.target)) return;
+        // Always prevent browser page scroll on Spacebar when not editing text.
+        event.preventDefault();
+        if (event.repeat) return;
+
+        const current = stateRef.current;
+        // Do NOT restart recording while interrupting an active operation.
+        if (current === "speaking" || current === "processing" || current === "executing") {
+          spaceCancelledRef.current = true;
+          interrupt();
+          return;
+        }
+        if (current === "listening" || spaceHeldRef.current) {
+          return;
+        }
+
+        spaceCancelledRef.current = false;
+        spaceHeldRef.current = true;
+        startListeningRef.current({ announceListening: true, pushToTalk: true });
       }
     }
+
+    function onKeyUp(event: KeyboardEvent) {
+      if (event.code !== "Space") return;
+      if (isEditableTarget(event.target) && !spaceHeldRef.current && !spaceCancelledRef.current) return;
+      event.preventDefault();
+
+      if (spaceCancelledRef.current) {
+        spaceCancelledRef.current = false;
+        return;
+      }
+
+      if (spaceHeldRef.current) {
+        spaceHeldRef.current = false;
+        if (listeningCueTimerRef.current !== null) {
+          window.clearTimeout(listeningCueTimerRef.current);
+          listeningCueTimerRef.current = null;
+          stopSpeech();
+        }
+        if (recognitionRef.current) {
+          stopListening();
+        } else if (stateRef.current === "listening") {
+          transitionTo(pendingActionRef.current ? "awaiting_confirmation" : "idle");
+        }
+      }
+    }
+
+    function handleFocusLoss() {
+      spaceHeldRef.current = false;
+      spaceCancelledRef.current = false;
+      if (listeningCueTimerRef.current !== null) {
+        window.clearTimeout(listeningCueTimerRef.current);
+        listeningCueTimerRef.current = null;
+      }
+      if (recognitionRef.current) {
+        stopListening();
+      }
+    }
+
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [stopSpeakingNow, toggleListening]);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", handleFocusLoss);
+    document.addEventListener("visibilitychange", handleFocusLoss);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", handleFocusLoss);
+      document.removeEventListener("visibilitychange", handleFocusLoss);
+    };
+  }, [interrupt, stopListening, toggleListening, transitionTo]);
 
   const value = useMemo<VoiceContextValue>(
     () => ({
@@ -861,6 +1101,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       startListening,
       stopListening,
       toggleListening,
+      interrupt,
       stopSpeakingNow,
       repeatLastResponse,
       readRemainingText,
@@ -879,6 +1120,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       clearConversation,
       confirmPendingAction,
       handsFree,
+      interrupt,
       interimTranscript,
       isOnline,
       language,
@@ -910,12 +1152,14 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {state === "listening"
-          ? "Listening for your voice command."
+          ? "I'm listening for your voice command."
           : state === "processing"
             ? "Processing your request."
             : state === "executing"
               ? "Executing task."
-              : statusMessage}
+              : state === "interrupted"
+                ? "Stopped."
+                : statusMessage}
       </div>
       {pendingVisionTask && (
         <VoiceCameraModal
