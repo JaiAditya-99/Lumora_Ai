@@ -58,21 +58,42 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Enter a message no longer than 4,000 characters." }, { status: 400 });
   }
 
-  const endpoint = process.env.LUMORA_CONTACT_WEBHOOK_URL;
-  const apiKey = process.env.LUMORA_CONTACT_API_KEY;
+  const endpoint = process.env.LUMORA_CONTACT_WEBHOOK_URL?.trim();
+  const apiKey = process.env.LUMORA_CONTACT_API_KEY?.trim();
   if (!endpoint || !apiKey) {
     return NextResponse.json({ error: "Contact delivery is not configured yet. No message was sent." }, { status: 503 });
   }
+
+  let isResend = false;
+  try {
+    const parsed = new URL(endpoint);
+    isResend = parsed.hostname === "api.resend.com" && parsed.pathname.includes("/emails");
+  } catch {
+    return NextResponse.json({ error: "Contact delivery URL is invalid. No message was sent." }, { status: 503 });
+  }
+
+  const payload = isResend
+    ? {
+        from: process.env.LUMORA_CONTACT_FROM_EMAIL?.trim() || "Lumora AI <onboarding@resend.dev>",
+        to: [process.env.LUMORA_CONTACT_TO_EMAIL?.trim() || "vjaiaditya694@gmail.com"],
+        reply_to: email,
+        subject: `[Lumora Contact] ${topic} - ${name}`,
+        text: `Name: ${name}\nEmail: ${email}\nTopic: ${topic}\n\nMessage:\n${message}`,
+      }
+    : { name, email, topic, message };
 
   try {
     const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify({ name, email, topic, message }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
       cache: "no-store",
     });
-    if (!response.ok) return NextResponse.json({ error: "The configured contact service could not accept the message." }, { status: 502 });
+    if (!response.ok) {
+      console.error(`[contact] Provider API error: status=${response.status} resend=${isResend}`);
+      return NextResponse.json({ error: `The configured contact service could not accept the message (HTTP ${response.status}).` }, { status: 502 });
+    }
     return NextResponse.json({ ok: true, accepted: true, message: "Your message was accepted by the configured contact service." });
   } catch {
     return NextResponse.json({ error: "The contact service is unavailable. No message was confirmed as accepted." }, { status: 502 });
