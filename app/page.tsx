@@ -136,7 +136,7 @@ export default function Home() {
             <div className="flex items-start gap-3">
               <Volume2 className="mt-0.5 h-6 w-6 shrink-0 text-brand-700" aria-hidden="true" />
               <p className="text-base font-bold text-brand-900">
-                Hold <kbd className="rounded-md border border-brand-700 bg-white px-2 py-0.5 text-sm font-bold text-navy-900">Spacebar</kbd> anywhere to speak, release to send. Press{" "}
+                Say <strong className="text-navy-900">&ldquo;Hey Lumora&rdquo;</strong> (when wake word is enabled) or hold <kbd className="rounded-md border border-brand-700 bg-white px-2 py-0.5 text-sm font-bold text-navy-900">Spacebar</kbd> anywhere to speak, release to send. Press{" "}
                 <kbd className="rounded-md border border-brand-700 bg-white px-2 py-0.5 text-sm font-bold text-navy-900">Escape</kbd> to stop speaking.
               </p>
             </div>

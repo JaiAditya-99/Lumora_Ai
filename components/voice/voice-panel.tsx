@@ -58,6 +58,8 @@ export function VoicePanel() {
     language,
     speechRate,
     handsFree,
+    wakeWordEnabled,
+    wakeWordActive,
     isOnline,
     recognitionSupported,
     remainingTextAvailable,
@@ -71,6 +73,7 @@ export function VoicePanel() {
     setLanguage,
     setSpeechRate,
     setHandsFree,
+    setWakeWordEnabled,
     confirmPendingAction,
     cancelPendingAction,
     clearConversation,
@@ -233,7 +236,7 @@ export function VoicePanel() {
         </div>
 
         {/* Settings Bar */}
-        <div className="mt-8 grid gap-4 border-t border-line pt-6 text-left sm:grid-cols-3">
+        <div className="mt-8 grid gap-4 border-t border-line pt-6 text-left sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <label htmlFor="voice-language" className="flex items-center gap-2 text-sm font-bold text-navy-900">
               <Globe size={16} aria-hidden="true" />
@@ -279,6 +282,25 @@ export function VoicePanel() {
                 className="h-5 w-5 accent-brand-700"
               />
               <span>Hands-free conversation</span>
+            </label>
+          </div>
+
+          <div className="flex items-end">
+            <label className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-lg border border-line bg-canvas px-4 py-2 text-sm font-bold text-navy-900">
+              <input
+                type="checkbox"
+                checked={wakeWordEnabled}
+                onChange={(e) => setWakeWordEnabled(e.target.checked)}
+                className="h-5 w-5 accent-brand-700"
+              />
+              <span>
+                “Hey Lumora” wake word
+                {wakeWordEnabled && (
+                  <span className="block text-xs font-semibold text-brand-700">
+                    {wakeWordActive ? "Listening for “Hey Lumora”" : "Paused while busy"}
+                  </span>
+                )}
+              </span>
             </label>
           </div>
         </div>

@@ -47,6 +47,8 @@ type VoiceContextValue = {
   language: VoiceLanguage;
   speechRate: number;
   handsFree: boolean;
+  wakeWordEnabled: boolean;
+  wakeWordActive: boolean;
   isOnline: boolean;
   recognitionSupported: boolean;
   synthesisSupported: boolean;
@@ -64,6 +66,7 @@ type VoiceContextValue = {
   setLanguage: (lang: VoiceLanguage) => void;
   setSpeechRate: (rate: number) => void;
   setHandsFree: (enabled: boolean) => void;
+  setWakeWordEnabled: (enabled: boolean) => void;
   confirmPendingAction: () => Promise<void>;
   cancelPendingAction: () => void;
   clearConversation: () => void;
@@ -74,6 +77,16 @@ const VoiceContext = createContext<VoiceContextValue | null>(null);
 
 const RATE_STORAGE_KEY = "lumora.voice.speechRate";
 const LANG_STORAGE_KEY = "lumora.voice.language";
+const WAKE_STORAGE_KEY = "lumora.voice.wakeWord";
+
+const WAKE_WORD_REGEX = /\b(?:hey|hi|hello|ok|okay)\s+(?:lumora|lamora|laura|lumorah|lumera|alora)\b[,:\s]*/i;
+
+function extractWakeCommand(transcript: string): { detected: boolean; command: string } {
+  const match = WAKE_WORD_REGEX.exec(transcript);
+  if (!match) return { detected: false, command: "" };
+  const after = transcript.slice(match.index + match[0].length).trim();
+  return { detected: true, command: after };
+}
 
 function createId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -97,6 +110,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<VoiceLanguage>("en-IN");
   const [speechRate, setSpeechRateState] = useState<number>(1.0);
   const [handsFree, setHandsFree] = useState(false);
+  const [wakeWordEnabled, setWakeWordEnabledState] = useState(false);
+  const [wakeWordActive, setWakeWordActive] = useState(false);
   const [isOnline, setIsOnline] = useState(true);
   const [recognitionSupported, setRecognitionSupported] = useState(false);
   const [synthesisSupported, setSynthesisSupported] = useState(false);
@@ -112,6 +127,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [chunkIndex, setChunkIndex] = useState(0);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const wakeRecRef = useRef<SpeechRecognitionLike | null>(null);
+  const wakeRestartTimerRef = useRef<number | null>(null);
+  const wakeWordEnabledRef = useRef(false);
   const stateRef = useRef<VoiceState>("idle");
   const handsFreeRef = useRef(false);
   const languageRef = useRef<VoiceLanguage>("en-IN");
@@ -140,6 +158,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
+  useEffect(() => { wakeWordEnabledRef.current = wakeWordEnabled; }, [wakeWordEnabled]);
   useEffect(() => { languageRef.current = language; }, [language]);
   useEffect(() => { speechRateRef.current = speechRate; }, [speechRate]);
   useEffect(() => { lastAssistantRef.current = lastAssistantText; }, [lastAssistantText]);
@@ -164,6 +183,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       const savedLang = window.localStorage.getItem(LANG_STORAGE_KEY) as VoiceLanguage | null;
       if (savedLang === "en-IN" || savedLang === "hi-IN" || savedLang === "te-IN") {
         setLanguageState(savedLang);
+      }
+      if (window.localStorage.getItem(WAKE_STORAGE_KEY) === "true") {
+        wakeWordEnabledRef.current = true;
+        setWakeWordEnabledState(true);
       }
     } catch {
       // localStorage may be disabled in privacy mode.
@@ -196,8 +219,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("offline", onOffline);
       if (listeningCueTimerRef.current !== null) window.clearTimeout(listeningCueTimerRef.current);
       if (interruptResetTimerRef.current !== null) window.clearTimeout(interruptResetTimerRef.current);
+      if (wakeRestartTimerRef.current !== null) window.clearTimeout(wakeRestartTimerRef.current);
       abortControllerRef.current?.abort();
       recognitionRef.current?.stop();
+      wakeRecRef.current?.stop();
       stopSpeech();
     };
   }, []);
@@ -1082,6 +1107,171 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     };
   }, [interrupt, stopListening, toggleListening, transitionTo]);
 
+  const setWakeWordEnabled = useCallback(
+    (enabled: boolean) => {
+      wakeWordEnabledRef.current = enabled;
+      setWakeWordEnabledState(enabled);
+      try {
+        window.localStorage.setItem(WAKE_STORAGE_KEY, String(enabled));
+      } catch {
+        // Safe ignore.
+      }
+      if (enabled) {
+        if (!isSpeechRecognitionSupported()) {
+          wakeWordEnabledRef.current = false;
+          setWakeWordEnabledState(false);
+          const msg = "Wake word 'Hey Lumora' is not supported by this browser. Use Hold Spacebar or the text input instead.";
+          setStatusMessage(msg);
+          speak(msg, { recordAsLast: false });
+          return;
+        }
+        const msg = "Wake word enabled. Say 'Hey Lumora' anytime to open and talk to me.";
+        setStatusMessage(msg);
+        speak(msg, { recordAsLast: false });
+      } else {
+        if (wakeRestartTimerRef.current !== null) {
+          window.clearTimeout(wakeRestartTimerRef.current);
+          wakeRestartTimerRef.current = null;
+        }
+        if (wakeRecRef.current) {
+          const rec = wakeRecRef.current;
+          wakeRecRef.current = null;
+          rec.onresult = null;
+          rec.onerror = null;
+          rec.onend = null;
+          try {
+            rec.abort?.();
+            rec.stop();
+          } catch {
+            // Safe no-op.
+          }
+        }
+        setWakeWordActive(false);
+        setStatusMessage("Wake word turned off.");
+      }
+    },
+    [speak],
+  );
+
+  // Background wake-word listener for "Hey Lumora" (runs only when enabled & idle).
+  useEffect(() => {
+    function stopWakeListener() {
+      if (wakeRestartTimerRef.current !== null) {
+        window.clearTimeout(wakeRestartTimerRef.current);
+        wakeRestartTimerRef.current = null;
+      }
+      if (wakeRecRef.current) {
+        const rec = wakeRecRef.current;
+        wakeRecRef.current = null;
+        rec.onresult = null;
+        rec.onerror = null;
+        rec.onend = null;
+        try {
+          rec.abort?.();
+          rec.stop();
+        } catch {
+          // Safe no-op.
+        }
+      }
+      setWakeWordActive(false);
+    }
+
+    if (!wakeWordEnabled || state !== "idle" || recognitionRef.current || !isSpeechRecognitionSupported()) {
+      stopWakeListener();
+      return;
+    }
+
+    let cancelled = false;
+    let triggerHandled = false;
+
+    const startWakeListener = () => {
+      if (cancelled || !wakeWordEnabledRef.current || stateRef.current !== "idle" || recognitionRef.current) {
+        return;
+      }
+      const wakeRec = createSpeechRecognition(language);
+      if (!wakeRec) return;
+      wakeRec.continuous = true;
+      wakeRec.interimResults = true;
+      triggerHandled = false;
+
+      wakeRec.onstart = () => {
+        if (!cancelled) setWakeWordActive(true);
+      };
+
+      wakeRec.onresult = (event) => {
+        if (cancelled || triggerHandled || stateRef.current !== "idle") return;
+        for (let i = event.resultIndex ?? 0; i < event.results.length; i += 1) {
+          const res = event.results[i];
+          const text = res?.[0]?.transcript ?? "";
+          const { detected, command } = extractWakeCommand(text);
+          if (!detected) continue;
+
+          // Wait briefly if the user is still mid-sentence after saying "Hey Lumora".
+          if (command.length === 0 && !res?.isFinal) continue;
+          if (command.length > 0 && !res?.isFinal && command.split(/\s+/).length < 2) continue;
+
+          triggerHandled = true;
+          stopWakeListener();
+
+          if (pathnameRef.current !== "/voice") {
+            router.push("/voice");
+          }
+          if (command.length > 0) {
+            void submitCommand(command);
+          } else {
+            startListeningRef.current({ announceListening: true });
+          }
+          return;
+        }
+      };
+
+      wakeRec.onerror = (event) => {
+        const code = event.error || "";
+        if (code === "not-allowed" || code === "service-not-allowed") {
+          stopWakeListener();
+          wakeWordEnabledRef.current = false;
+          setWakeWordEnabledState(false);
+          try {
+            window.localStorage.setItem(WAKE_STORAGE_KEY, "false");
+          } catch {
+            // Safe ignore.
+          }
+          const msg = "Microphone permission was denied, so 'Hey Lumora' wake word was turned off.";
+          setStatusMessage(msg);
+          speak(msg, { recordAsLast: false });
+        }
+      };
+
+      wakeRec.onend = () => {
+        wakeRecRef.current = null;
+        setWakeWordActive(false);
+        if (cancelled || triggerHandled || !wakeWordEnabledRef.current || stateRef.current !== "idle") {
+          return;
+        }
+        // Automatically re-arm continuous wake-word listening after browser silence timeout.
+        wakeRestartTimerRef.current = window.setTimeout(() => {
+          wakeRestartTimerRef.current = null;
+          startWakeListener();
+        }, 400);
+      };
+
+      wakeRecRef.current = wakeRec;
+      try {
+        wakeRec.start();
+      } catch {
+        wakeRecRef.current = null;
+        setWakeWordActive(false);
+      }
+    };
+
+    wakeRestartTimerRef.current = window.setTimeout(startWakeListener, 350);
+
+    return () => {
+      cancelled = true;
+      stopWakeListener();
+    };
+  }, [language, router, speak, state, submitCommand, wakeWordEnabled]);
+
   const value = useMemo<VoiceContextValue>(
     () => ({
       state,
@@ -1092,6 +1282,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       language,
       speechRate,
       handsFree,
+      wakeWordEnabled,
+      wakeWordActive,
       isOnline,
       recognitionSupported,
       synthesisSupported,
@@ -1109,6 +1301,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setLanguage,
       setSpeechRate,
       setHandsFree,
+      setWakeWordEnabled,
       confirmPendingAction,
       cancelPendingAction,
       clearConversation,
@@ -1134,6 +1327,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       repeatLastResponse,
       setLanguage,
       setSpeechRate,
+      setWakeWordEnabled,
       speechRate,
       startListening,
       state,
@@ -1144,6 +1338,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       synthesisSupported,
       textChunks.length,
       toggleListening,
+      wakeWordActive,
+      wakeWordEnabled,
     ],
   );
 

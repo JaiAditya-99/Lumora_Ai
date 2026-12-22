@@ -22,6 +22,8 @@ export function VoiceDock() {
   const {
     state,
     statusMessage,
+    wakeWordEnabled,
+    wakeWordActive,
     toggleListening,
     stopSpeakingNow,
     repeatLastResponse,
@@ -58,7 +60,7 @@ export function VoiceDock() {
         className="hidden min-w-0 max-w-44 flex-col px-2 text-left sm:flex"
       >
         <span className="text-xs font-bold uppercase tracking-wider text-brand-700">
-          Lumora Voice · {STATE_LABELS[state] ?? "Ready"}
+          Lumora Voice · {wakeWordEnabled && wakeWordActive && state === "idle" ? "Say “Hey Lumora”" : STATE_LABELS[state] ?? "Ready"}
         </span>
         <span className="truncate text-xs text-muted">{statusMessage}</span>
       </Link>
