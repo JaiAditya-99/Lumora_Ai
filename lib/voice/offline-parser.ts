@@ -38,6 +38,81 @@ export function parseOfflineCommand(
     }
   }
 
+  // Emotional support & breathing exercises (works even offline)
+  if (/\b(breathing exercise|calm me down|help me relax|breathe with me|panic|anxious)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "I'm right here with you. Let's do a calm breathing exercise together.",
+      toolCalls: [{ name: "startBreathingExercise", args: {} }],
+    };
+  }
+  if (/\b(emotional support|companion mode|talk to me|be my friend|need someone to talk)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Emotional support mode is on. I'm here to listen warmly whenever you want to talk.",
+      toolCalls: [{ name: "setCompanionMode", args: { enabled: true } }],
+    };
+  }
+  if (/\b(i feel (lonely|sad|scared|stressed|overwhelmed|afraid|alone)|i am (lonely|sad|scared|stressed|overwhelmed|afraid))\b/.test(text)) {
+    return {
+      matched: true,
+      reply:
+        "I hear you, and it's completely okay to feel that way. You don't have to face it alone. I'm an AI companion here to listen, and if you want we can do a slow breathing exercise together or reach out to your trusted guardian.",
+      toolCalls: [],
+    };
+  }
+
+  // Accessibility controls (works offline)
+  if (/\b(high contrast on|enable high contrast|turn on high contrast)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Turning on high contrast mode.",
+      toolCalls: [{ name: "setHighContrast", args: { enabled: true } }],
+    };
+  }
+  if (/\b(high contrast off|disable high contrast|turn off high contrast)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Turning off high contrast mode.",
+      toolCalls: [{ name: "setHighContrast", args: { enabled: false } }],
+    };
+  }
+  if (/\b(bigger text|larger text|increase text|zoom in|make text bigger)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Making text larger.",
+      toolCalls: [{ name: "setTextScale", args: { scale: "large" } }],
+    };
+  }
+  if (/\b(extra large text|huge text|biggest text|maximum text)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Setting text to extra large.",
+      toolCalls: [{ name: "setTextScale", args: { scale: "xlarge" } }],
+    };
+  }
+  if (/\b(normal text|default text|smaller text|reset text)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Resetting text to normal size.",
+      toolCalls: [{ name: "setTextScale", args: { scale: "normal" } }],
+    };
+  }
+  if (/\b(what can you do|list features|list modules|help|available commands|menu)\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Reading all available Lumora AI features.",
+      toolCalls: [{ name: "listModules", args: {} }],
+    };
+  }
+  if (/\b(read this page|read the page|what('s| is) on (this |the )?(screen|page)|describe (this |the )?(screen|page))\b/.test(text)) {
+    return {
+      matched: true,
+      reply: "Reading the current page.",
+      toolCalls: [{ name: "readCurrentPage", args: {} }],
+    };
+  }
+
   // Stop speaking
   if (/^(stop|quiet|silence|mute|stop speaking|be quiet|hush)$/.test(text)) {
     return {

@@ -49,6 +49,9 @@ type VoiceContextValue = {
   handsFree: boolean;
   wakeWordEnabled: boolean;
   wakeWordActive: boolean;
+  companionMode: boolean;
+  highContrast: boolean;
+  textScale: "normal" | "large" | "xlarge";
   isOnline: boolean;
   recognitionSupported: boolean;
   synthesisSupported: boolean;
@@ -67,6 +70,11 @@ type VoiceContextValue = {
   setSpeechRate: (rate: number) => void;
   setHandsFree: (enabled: boolean) => void;
   setWakeWordEnabled: (enabled: boolean) => void;
+  setCompanionMode: (enabled: boolean) => void;
+  setHighContrast: (enabled: boolean) => void;
+  setTextScale: (scale: "normal" | "large" | "xlarge") => void;
+  readCurrentPage: () => void;
+  startBreathingExercise: () => void;
   confirmPendingAction: () => Promise<void>;
   cancelPendingAction: () => void;
   clearConversation: () => void;
@@ -78,6 +86,9 @@ const VoiceContext = createContext<VoiceContextValue | null>(null);
 const RATE_STORAGE_KEY = "lumora.voice.speechRate";
 const LANG_STORAGE_KEY = "lumora.voice.language";
 const WAKE_STORAGE_KEY = "lumora.voice.wakeWord";
+const CONTRAST_STORAGE_KEY = "lumora.a11y.highContrast";
+const SCALE_STORAGE_KEY = "lumora.a11y.textScale";
+const COMPANION_STORAGE_KEY = "lumora.voice.companionMode";
 
 const WAKE_WORD_REGEX = /\b(?:hey|hi|hello|ok|okay)\s+(?:lumora|lamora|laura|lumorah|lumera|alora)\b[,:\s]*/i;
 
@@ -112,6 +123,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const [handsFree, setHandsFree] = useState(false);
   const [wakeWordEnabled, setWakeWordEnabledState] = useState(false);
   const [wakeWordActive, setWakeWordActive] = useState(false);
+  const [companionMode, setCompanionModeState] = useState(false);
+  const [highContrast, setHighContrastState] = useState(false);
+  const [textScale, setTextScaleState] = useState<"normal" | "large" | "xlarge">("normal");
   const [isOnline, setIsOnline] = useState(true);
   const [recognitionSupported, setRecognitionSupported] = useState(false);
   const [synthesisSupported, setSynthesisSupported] = useState(false);
@@ -130,6 +144,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   const wakeRecRef = useRef<SpeechRecognitionLike | null>(null);
   const wakeRestartTimerRef = useRef<number | null>(null);
   const wakeWordEnabledRef = useRef(false);
+  const companionModeRef = useRef(false);
   const stateRef = useRef<VoiceState>("idle");
   const handsFreeRef = useRef(false);
   const languageRef = useRef<VoiceLanguage>("en-IN");
@@ -159,6 +174,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => { handsFreeRef.current = handsFree; }, [handsFree]);
   useEffect(() => { wakeWordEnabledRef.current = wakeWordEnabled; }, [wakeWordEnabled]);
+  useEffect(() => { companionModeRef.current = companionMode; }, [companionMode]);
   useEffect(() => { languageRef.current = language; }, [language]);
   useEffect(() => { speechRateRef.current = speechRate; }, [speechRate]);
   useEffect(() => { lastAssistantRef.current = lastAssistantText; }, [lastAssistantText]);
@@ -187,6 +203,19 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       if (window.localStorage.getItem(WAKE_STORAGE_KEY) === "true") {
         wakeWordEnabledRef.current = true;
         setWakeWordEnabledState(true);
+      }
+      if (window.localStorage.getItem(CONTRAST_STORAGE_KEY) === "true") {
+        setHighContrastState(true);
+        document.documentElement.classList.add("high-contrast");
+      }
+      const savedScale = window.localStorage.getItem(SCALE_STORAGE_KEY);
+      if (savedScale === "normal" || savedScale === "large" || savedScale === "xlarge") {
+        setTextScaleState(savedScale);
+        document.documentElement.dataset.textScale = savedScale;
+      }
+      if (window.localStorage.getItem(COMPANION_STORAGE_KEY) === "true") {
+        companionModeRef.current = true;
+        setCompanionModeState(true);
       }
     } catch {
       // localStorage may be disabled in privacy mode.
@@ -306,6 +335,78 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       // Safe ignore.
     }
   }, []);
+
+  const setHighContrast = useCallback(
+    (enabled: boolean) => {
+      setHighContrastState(enabled);
+      if (typeof document !== "undefined") {
+        document.documentElement.classList.toggle("high-contrast", enabled);
+      }
+      try {
+        window.localStorage.setItem(CONTRAST_STORAGE_KEY, String(enabled));
+      } catch {
+        // Safe ignore.
+      }
+      speak(enabled ? "High contrast mode turned on." : "High contrast mode turned off.", { recordAsLast: false });
+    },
+    [speak],
+  );
+
+  const setTextScale = useCallback(
+    (scale: "normal" | "large" | "xlarge") => {
+      setTextScaleState(scale);
+      if (typeof document !== "undefined") {
+        document.documentElement.dataset.textScale = scale;
+      }
+      try {
+        window.localStorage.setItem(SCALE_STORAGE_KEY, scale);
+      } catch {
+        // Safe ignore.
+      }
+      speak(`Text size set to ${scale}.`, { recordAsLast: false });
+    },
+    [speak],
+  );
+
+  const setCompanionMode = useCallback(
+    (enabled: boolean) => {
+      companionModeRef.current = enabled;
+      setCompanionModeState(enabled);
+      try {
+        window.localStorage.setItem(COMPANION_STORAGE_KEY, String(enabled));
+      } catch {
+        // Safe ignore.
+      }
+      const msg = enabled
+        ? "Emotional support mode is on. I am an AI companion here to listen calmly and support you."
+        : "Emotional support mode turned off.";
+      appendMessage("assistant", msg, { toolName: "setCompanionMode", status: "ok" });
+      speak(msg, { continueHandsFree: true });
+    },
+    [appendMessage, speak],
+  );
+
+  const readCurrentPage = useCallback(() => {
+    if (typeof document === "undefined") return;
+    const main = document.querySelector("#main-content") ?? document.body;
+    const heading = main.querySelector("h1")?.textContent?.trim();
+    const firstPara = main.querySelector("p")?.textContent?.trim();
+    const summary = [
+      heading ? `You are on: ${heading}.` : "Reading current page.",
+      firstPara ? firstPara.slice(0, 280) : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+    appendMessage("assistant", summary, { toolName: "readCurrentPage", status: "ok" });
+    speak(summary, { continueHandsFree: true });
+  }, [appendMessage, speak]);
+
+  const startBreathingExercise = useCallback(() => {
+    const script =
+      "Let's take a gentle breath together. Breathe in slowly through your nose for four seconds: one, two, three, four. Hold softly for four seconds: one, two, three, four. Now breathe out slowly for six seconds: one, two, three, four, five, six. You are doing great. Say repeat to do another round, or tell me how you are feeling.";
+    appendMessage("assistant", script, { toolName: "startBreathingExercise", status: "ok" });
+    speak(script, { continueHandsFree: true });
+  }, [appendMessage, speak]);
 
   const stopSpeakingNow = useCallback(() => {
     stopSpeech();
@@ -473,6 +574,33 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           const msg = `Language switched to ${label}.`;
           appendMessage("assistant", msg, { toolName: "setLanguage", status: "ok" });
           speak(msg, { continueHandsFree: true });
+          return true;
+        }
+        case "listModules": {
+          const msg =
+            "You can say: open object detection, read text, identify currency, read medicine packaging, where am I, start navigation, emergency SOS, emotional support mode, breathing exercise, high contrast on, bigger text, read this page, or open guardian dashboard.";
+          appendMessage("assistant", msg, { toolName: "listModules", status: "ok" });
+          speak(msg, { continueHandsFree: true });
+          return true;
+        }
+        case "readCurrentPage": {
+          readCurrentPage();
+          return true;
+        }
+        case "setHighContrast": {
+          setHighContrast(call.args.enabled);
+          return true;
+        }
+        case "setTextScale": {
+          setTextScale(call.args.scale);
+          return true;
+        }
+        case "setCompanionMode": {
+          setCompanionMode(call.args.enabled);
+          return true;
+        }
+        case "startBreathingExercise": {
+          startBreathingExercise();
           return true;
         }
         case "goBack": {
@@ -679,6 +807,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       const ctx = {
         currentPath: pathnameRef.current,
         language: languageRef.current,
+        companionMode: companionModeRef.current,
         lastVisionResult: lastVisionRef.current,
         remainingTextAvailable: chunkIndexRef.current + 1 < chunksRef.current.length,
         lastLocation: lastLocationRef.current,
@@ -1284,6 +1413,9 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       handsFree,
       wakeWordEnabled,
       wakeWordActive,
+      companionMode,
+      highContrast,
+      textScale,
       isOnline,
       recognitionSupported,
       synthesisSupported,
@@ -1302,6 +1434,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setSpeechRate,
       setHandsFree,
       setWakeWordEnabled,
+      setCompanionMode,
+      setHighContrast,
+      setTextScale,
+      readCurrentPage,
+      startBreathingExercise,
       confirmPendingAction,
       cancelPendingAction,
       clearConversation,
@@ -1311,8 +1448,10 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       cancelPendingAction,
       chunkIndex,
       clearConversation,
+      companionMode,
       confirmPendingAction,
       handsFree,
+      highContrast,
       interrupt,
       interimTranscript,
       isOnline,
@@ -1322,13 +1461,18 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       messages,
       openCameraForTask,
       pendingAction,
+      readCurrentPage,
       readRemainingText,
       recognitionSupported,
       repeatLastResponse,
+      setCompanionMode,
+      setHighContrast,
       setLanguage,
       setSpeechRate,
+      setTextScale,
       setWakeWordEnabled,
       speechRate,
+      startBreathingExercise,
       startListening,
       state,
       statusMessage,
@@ -1337,6 +1481,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       submitCommand,
       synthesisSupported,
       textChunks.length,
+      textScale,
       toggleListening,
       wakeWordActive,
       wakeWordEnabled,

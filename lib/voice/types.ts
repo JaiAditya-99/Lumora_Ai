@@ -37,7 +37,13 @@ export type VoiceToolName =
   | "getDateTime"
   | "stopSpeaking"
   | "setSpeechRate"
-  | "setLanguage";
+  | "setLanguage"
+  | "listModules"
+  | "readCurrentPage"
+  | "setHighContrast"
+  | "setTextScale"
+  | "setCompanionMode"
+  | "startBreathingExercise";
 
 export type LumoraModuleKey =
   | "home"
@@ -75,7 +81,13 @@ export type ValidatedToolCall =
   | { name: "getDateTime"; args: Record<string, never> }
   | { name: "stopSpeaking"; args: Record<string, never> }
   | { name: "setSpeechRate"; args: { rate: number } }
-  | { name: "setLanguage"; args: { language: VoiceLanguage } };
+  | { name: "setLanguage"; args: { language: VoiceLanguage } }
+  | { name: "listModules"; args: Record<string, never> }
+  | { name: "readCurrentPage"; args: Record<string, never> }
+  | { name: "setHighContrast"; args: { enabled: boolean } }
+  | { name: "setTextScale"; args: { scale: "normal" | "large" | "xlarge" } }
+  | { name: "setCompanionMode"; args: { enabled: boolean } }
+  | { name: "startBreathingExercise"; args: Record<string, never> };
 
 export type VoiceMessage = {
   id: string;
@@ -99,6 +111,7 @@ export type VoiceConversationContext = {
   currentPath: string;
   language: VoiceLanguage;
   conciseSpeech?: boolean;
+  companionMode?: boolean;
   lastVisionResult?: LastVisionResult | null;
   remainingTextAvailable?: boolean;
   lastLocation?: { latitude: number; longitude: number; accuracy?: number } | null;

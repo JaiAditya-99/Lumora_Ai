@@ -45,6 +45,12 @@ export const ALLOWED_TOOL_NAMES = new Set<VoiceToolName>([
   "stopSpeaking",
   "setSpeechRate",
   "setLanguage",
+  "listModules",
+  "readCurrentPage",
+  "setHighContrast",
+  "setTextScale",
+  "setCompanionMode",
+  "startBreathingExercise",
 ]);
 
 export const SENSITIVE_TOOLS = new Set<VoiceToolName>(["sendEmergencyAlert"]);
@@ -173,6 +179,9 @@ export function validateToolCall(
     case "readRemainingText":
     case "getDateTime":
     case "stopSpeaking":
+    case "listModules":
+    case "readCurrentPage":
+    case "startBreathingExercise":
       return { ok: true, call: { name, args: {} } };
 
     case "startNavigation": {
@@ -216,6 +225,25 @@ export function validateToolCall(
         return { ok: false, reason: "Supported languages are English (en-IN), Hindi (hi-IN), and Telugu (te-IN)." };
       }
       return { ok: true, call: { name, args: { language: lang } } };
+    }
+
+    case "setHighContrast": {
+      return { ok: true, call: { name, args: { enabled: Boolean(args.enabled) } } };
+    }
+
+    case "setCompanionMode": {
+      return { ok: true, call: { name, args: { enabled: Boolean(args.enabled) } } };
+    }
+
+    case "setTextScale": {
+      const rawScale = typeof args.scale === "string" ? args.scale.trim().toLowerCase() : "normal";
+      const scale =
+        rawScale === "xlarge" || rawScale === "extra-large" || rawScale === "huge"
+          ? "xlarge"
+          : rawScale === "large" || rawScale === "big"
+            ? "large"
+            : "normal";
+      return { ok: true, call: { name, args: { scale } } };
     }
   }
 }
@@ -357,6 +385,58 @@ export const GEMINI_FUNCTION_DECLARATIONS = [
       required: ["language"],
     },
   },
+  {
+    name: "listModules",
+    description: "Read aloud all available pages, tools, and features in Lumora AI.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
+  {
+    name: "readCurrentPage",
+    description: "Read aloud the heading and main content summary of the currently open page.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
+  {
+    name: "setHighContrast",
+    description: "Turn ultra-high-contrast visual mode on or off for low-vision accessibility.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        enabled: { type: "BOOLEAN", description: "True to enable high contrast, false to disable." },
+      },
+      required: ["enabled"],
+    },
+  },
+  {
+    name: "setTextScale",
+    description: "Adjust text size across the app for low-vision readability.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        scale: {
+          type: "STRING",
+          description: "Desired text scale.",
+          enum: ["normal", "large", "xlarge"],
+        },
+      },
+      required: ["scale"],
+    },
+  },
+  {
+    name: "setCompanionMode",
+    description: "Enable or disable warm, empathetic emotional support companion mode.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        enabled: { type: "BOOLEAN", description: "True to enable emotional support mode, false to disable." },
+      },
+      required: ["enabled"],
+    },
+  },
+  {
+    name: "startBreathingExercise",
+    description: "Guide the user calmly through a spoken 4-4-6 breathing exercise to reduce stress or anxiety.",
+    parameters: { type: "OBJECT", properties: {} },
+  },
 ] as const;
 
 export const TOOL_LABELS: Record<VoiceToolName, string> = {
@@ -375,4 +455,10 @@ export const TOOL_LABELS: Record<VoiceToolName, string> = {
   stopSpeaking: "Stop Speaking",
   setSpeechRate: "Speech Speed",
   setLanguage: "Language",
+  listModules: "Available Features",
+  readCurrentPage: "Read Current Page",
+  setHighContrast: "High Contrast Mode",
+  setTextScale: "Text Size",
+  setCompanionMode: "Emotional Support Mode",
+  startBreathingExercise: "Breathing Exercise",
 };

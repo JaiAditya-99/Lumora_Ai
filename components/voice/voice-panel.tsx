@@ -8,6 +8,8 @@ import {
   Camera,
   ExternalLink,
   Globe,
+  HeartHandshake,
+  HelpCircle,
   LoaderCircle,
   MapPin,
   Mic,
@@ -15,6 +17,7 @@ import {
   RotateCcw,
   Send,
   ShieldAlert,
+  Sparkles,
   Trash2,
   Volume2,
   VolumeX,
@@ -60,6 +63,7 @@ export function VoicePanel() {
     handsFree,
     wakeWordEnabled,
     wakeWordActive,
+    companionMode,
     isOnline,
     recognitionSupported,
     remainingTextAvailable,
@@ -74,6 +78,9 @@ export function VoicePanel() {
     setSpeechRate,
     setHandsFree,
     setWakeWordEnabled,
+    setCompanionMode,
+    readCurrentPage,
+    startBreathingExercise,
     confirmPendingAction,
     cancelPendingAction,
     clearConversation,
@@ -344,6 +351,43 @@ export function VoicePanel() {
           >
             <MapPin size={16} aria-hidden="true" />
             My location
+          </button>
+          <button
+            type="button"
+            onClick={() => setCompanionMode(!companionMode)}
+            aria-pressed={companionMode}
+            className={`button text-sm ${
+              companionMode
+                ? "bg-brand-700 text-white hover:bg-brand-800"
+                : "border-2 border-navy-900 bg-white text-navy-900 hover:bg-slate-100"
+            }`}
+          >
+            <HeartHandshake size={16} aria-hidden="true" />
+            {companionMode ? "Emotional Support: On" : "Emotional Support AI"}
+          </button>
+          <button
+            type="button"
+            onClick={startBreathingExercise}
+            className="button-secondary text-sm"
+          >
+            <Sparkles size={16} aria-hidden="true" />
+            Breathing exercise
+          </button>
+          <button
+            type="button"
+            onClick={readCurrentPage}
+            className="button-secondary text-sm"
+          >
+            <Volume2 size={16} aria-hidden="true" />
+            Read this page
+          </button>
+          <button
+            type="button"
+            onClick={() => void submitCommand("What can you do?")}
+            className="button-secondary text-sm"
+          >
+            <HelpCircle size={16} aria-hidden="true" />
+            List all commands
           </button>
         </div>
 

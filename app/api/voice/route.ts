@@ -89,6 +89,7 @@ function sanitizeRequest(raw: unknown): VoiceApiRequest | null {
       currentPath: typeof ctxRaw.currentPath === "string" ? ctxRaw.currentPath.slice(0, 120) : "/",
       language,
       conciseSpeech: Boolean(ctxRaw.conciseSpeech),
+      companionMode: Boolean(ctxRaw.companionMode),
       lastVisionResult,
       remainingTextAvailable: Boolean(ctxRaw.remainingTextAvailable),
       lastLocation,

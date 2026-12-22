@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { VoiceProvider } from "@/components/voice/voice-provider";
 import { VoiceDock } from "@/components/voice/voice-dock";
 import { PwaRegister } from "@/components/pwa-register";
+import { AccessibilityBar } from "@/components/accessibility-bar";
 
 export const viewport: Viewport = {
   themeColor: "#056357",
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             Skip to main content
           </a>
           <Header />
+          <AccessibilityBar />
           <main id="main-content" tabIndex={-1} className="pb-20 sm:pb-10">
             {children}
           </main>

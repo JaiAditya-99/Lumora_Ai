@@ -1,0 +1,92 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "Deployed HTTPS URL of your Lumora AI app (e.g. https://lumora-ai.vercel.app)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor CLI and Android platform
+        run: npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+      - name: Generate Android project
+        env:
+          LUMORA_ANDROID_SERVER_URL: ${{ inputs.server_url }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const url = process.env.LUMORA_ANDROID_SERVER_URL;
+            const cfg = {
+              appId: "com.lumora.ai",
+              appName: "Lumora AI",
+              webDir: "public",
+              server: { url, cleartext: false, androidScheme: "https" },
+              android: { backgroundColor: "#056357", allowMixedContent: false, captureInput: true }
+            };
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
+          '
+          npx cap add android
+          npx cap sync android
+
+      - name: Add Camera, Microphone, Location, and Internet permissions
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(p, "utf8");
+            const perms = [
+              "android.permission.INTERNET",
+              "android.permission.RECORD_AUDIO",
+              "android.permission.CAMERA",
+              "android.permission.ACCESS_FINE_LOCATION",
+              "android.permission.ACCESS_COARSE_LOCATION",
+              "android.permission.MODIFY_AUDIO_SETTINGS"
+            ];
+            const additions = perms
+              .filter(perm => !xml.includes(perm))
+              .map(perm => `    <uses-permission android:name="${perm}" />`)
+              .join("\n");
+            if (additions) {
+              xml = xml.replace("<application", `${additions}\n\n    <application`);
+              fs.writeFileSync(p, xml);
+            }
+          '
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload downloadable Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumora-AI-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

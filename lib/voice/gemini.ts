@@ -25,6 +25,9 @@ function buildSystemInstruction(context: VoiceApiRequest["context"]): string {
     "You are Lumora Voice, the intelligent, voice-first conversational AI assistant inside Lumora AI, designed for blind and visually impaired users.",
     "Speak naturally, warmly, and concisely so your answers are pleasant to hear via text-to-speech. Avoid markdown formatting, emojis, bullet symbols, or raw JSON.",
     `Respond in ${languageName}.`,
+    context.companionMode
+      ? "EMOTIONAL SUPPORT COMPANION MODE IS ON: Be especially warm, gentle, calm, validating, and supportive. Acknowledge feelings without judgment, offer simple grounding or breathing steps when helpful, and remind the user they are not alone. Be honest that you are an AI companion, not a therapist or doctor. If the user expresses self-harm, severe crisis, or immediate danger, gently encourage reaching out to a trusted guardian, loved one, or local emergency helpline immediately."
+      : "If the user shares emotional distress (loneliness, stress, fear, frustration), respond with genuine warmth, empathy, and calm reassurance. Be honest that you are an AI companion, not a medical professional, and encourage contacting a trusted guardian or helpline in a crisis.",
     context.conciseSpeech
       ? "The user prefers concise spoken responses. Keep answers brief (1-2 short sentences unless they ask for more detail)."
       : "Keep responses clear, direct, and easy to follow by ear (typically 1-3 short sentences).",
@@ -136,6 +139,20 @@ function defaultReplyForTools(toolCalls: ValidatedToolCall[]): string {
       return `Setting speech speed to ${first.args.rate} times.`;
     case "setLanguage":
       return `Switching language to ${first.args.language}.`;
+    case "listModules":
+      return "Here are the available Lumora features.";
+    case "readCurrentPage":
+      return "Reading the current page.";
+    case "setHighContrast":
+      return first.args.enabled ? "High contrast mode turned on." : "High contrast mode turned off.";
+    case "setTextScale":
+      return `Text size set to ${first.args.scale}.`;
+    case "setCompanionMode":
+      return first.args.enabled
+        ? "Emotional support mode is on. I'm here to listen and support you."
+        : "Emotional support mode turned off.";
+    case "startBreathingExercise":
+      return "Let's take a calm breathing exercise together.";
   }
 }
 

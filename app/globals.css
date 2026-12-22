@@ -27,3 +27,54 @@ body { @apply bg-white text-ink text-base antialiased sm:text-[17px]; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Low-vision text scaling controlled by voice or accessibility bar */
+html[data-text-scale="large"] { font-size: 112.5%; }
+html[data-text-scale="xlarge"] { font-size: 125%; }
+
+/* Ultra-high-contrast mode preserving Lumora brand identity */
+html.high-contrast body { background-color: #000000 !important; color: #FFFFFF !important; }
+html.high-contrast header,
+html.high-contrast footer,
+html.high-contrast main,
+html.high-contrast section,
+html.high-contrast .card,
+html.high-contrast .action-tile,
+html.high-contrast aside {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  border-color: #F2A900 !important;
+}
+html.high-contrast h1,
+html.high-contrast h2,
+html.high-contrast h3,
+html.high-contrast p,
+html.high-contrast li,
+html.high-contrast span,
+html.high-contrast label,
+html.high-contrast dt,
+html.high-contrast dd {
+  color: #FFFFFF !important;
+}
+html.high-contrast a,
+html.high-contrast button {
+  outline-color: #F2A900 !important;
+}
+html.high-contrast .button-primary {
+  background-color: #056357 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #FFFFFF !important;
+}
+html.high-contrast .button-secondary {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  border: 2px solid #F2A900 !important;
+}
+html.high-contrast .field,
+html.high-contrast select,
+html.high-contrast input,
+html.high-contrast textarea {
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+  border-color: #FFFFFF !important;
+}
