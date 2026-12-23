@@ -8,7 +8,7 @@ import { PwaRegister } from "@/components/pwa-register";
 import { AccessibilityBar } from "@/components/accessibility-bar";
 
 export const viewport: Viewport = {
-  themeColor: "#056357",
+  themeColor: "#0062DB",
   width: "device-width",
   initialScale: 1,
 };

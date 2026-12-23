@@ -1,7 +1,10 @@
 "use client";
 
-import { Contrast, HeartHandshake, Type, Volume2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Contrast, HeartHandshake, Moon, Sun, Type, Volume2 } from "lucide-react";
 import { useVoice } from "@/components/voice/voice-provider";
+
+const DARK_KEY = "lumora.a11y.darkMode";
 
 export function AccessibilityBar() {
   const {
@@ -13,6 +16,29 @@ export function AccessibilityBar() {
     setCompanionMode,
     readCurrentPage,
   } = useVoice();
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(DARK_KEY) === "true") {
+        setDarkMode(true);
+        document.documentElement.classList.add("dark");
+      }
+    } catch {
+      // Safe ignore.
+    }
+  }, []);
+
+  function toggleDarkMode() {
+    const next = !darkMode;
+    setDarkMode(next);
+    document.documentElement.classList.toggle("dark", next);
+    try {
+      window.localStorage.setItem(DARK_KEY, String(next));
+    } catch {
+      // Safe ignore.
+    }
+  }
 
   function cycleTextScale() {
     const next = textScale === "normal" ? "large" : textScale === "large" ? "xlarge" : "normal";
@@ -23,7 +49,7 @@ export function AccessibilityBar() {
     <div
       role="region"
       aria-label="Accessibility quick controls"
-      className="border-b border-line bg-canvas py-1.5"
+      className="border-b border-line bg-canvas/90 py-1.5"
     >
       <div className="container-page flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
         <span className="font-bold text-navy-900">Quick Access:</span>
@@ -31,7 +57,7 @@ export function AccessibilityBar() {
           <button
             type="button"
             onClick={() => readCurrentPage()}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 font-bold text-navy-900 hover:border-brand-700 hover:bg-brand-50"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 font-bold text-navy-900 hover:border-brand-600 hover:bg-brand-50"
           >
             <Volume2 size={15} aria-hidden="true" />
             Read page
@@ -43,7 +69,7 @@ export function AccessibilityBar() {
             className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 font-bold ${
               companionMode
                 ? "border-brand-700 bg-brand-700 text-white"
-                : "border-line bg-white text-navy-900 hover:border-brand-700 hover:bg-brand-50"
+                : "border-line bg-white text-navy-900 hover:border-brand-600 hover:bg-brand-50"
             }`}
           >
             <HeartHandshake size={15} aria-hidden="true" />
@@ -51,12 +77,22 @@ export function AccessibilityBar() {
           </button>
           <button
             type="button"
+            onClick={toggleDarkMode}
+            aria-pressed={darkMode}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 font-bold text-navy-900 hover:border-brand-600 hover:bg-brand-50"
+          >
+            {darkMode ? <Sun size={15} aria-hidden="true" /> : <Moon size={15} aria-hidden="true" />}
+            {darkMode ? "Light" : "Dark"}
+          </button>
+          <button
+            type="button"
             onClick={cycleTextScale}
             aria-label={`Change text size. Current size: ${textScale}`}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 font-bold text-navy-900 hover:border-brand-700 hover:bg-brand-50"
+            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1 font-bold text-navy-900 hover:border-brand-600 hover:bg-brand-50"
           >
             <Type size={15} aria-hidden="true" />
-            {textScale === "normal" ? "Text: A" : textScale === "large" ? "Text: A+" : "Text: A++"}
+            {textScale === "normal" ? "A" : textScale === "large" ? "A+" : "A++"}
           </button>
           <button
             type="button"
@@ -64,12 +100,12 @@ export function AccessibilityBar() {
             aria-pressed={highContrast}
             className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border px-3 py-1 font-bold ${
               highContrast
-                ? "border-brand-700 bg-navy-900 text-white"
-                : "border-line bg-white text-navy-900 hover:border-brand-700 hover:bg-brand-50"
+                ? "border-brand-600 bg-navy-900 text-white"
+                : "border-line bg-white text-navy-900 hover:border-brand-600 hover:bg-brand-50"
             }`}
           >
             <Contrast size={15} aria-hidden="true" />
-            {highContrast ? "Contrast: High" : "Contrast"}
+            Contrast
           </button>
         </div>
       </div>

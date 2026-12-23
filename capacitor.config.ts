@@ -12,7 +12,7 @@ const config = {
         androidScheme: "https",
       },
   android: {
-    backgroundColor: "#056357",
+    backgroundColor: "#0062DB",
     allowMixedContent: false,
     captureInput: true,
     webContentsDebuggingEnabled: false,
@@ -20,7 +20,7 @@ const config = {
   plugins: {
     SplashScreen: {
       launchShowDuration: 1500,
-      backgroundColor: "#056357",
+      backgroundColor: "#0062DB",
       showSpinner: false,
     },
   },

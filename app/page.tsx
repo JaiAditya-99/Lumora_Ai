@@ -1,10 +1,15 @@
 import Link from "next/link";
 import {
+  Activity,
   ArrowRight,
   Banknote,
   BookOpenText,
+  Camera,
+  Compass,
   Download,
+  HeartHandshake,
   Keyboard,
+  Languages,
   MapPin,
   Mic,
   Pill,
@@ -17,43 +22,39 @@ import {
 const primaryActions = [
   {
     href: "/voice",
-    title: "Talk to Lumora",
-    subtitle: "Full voice assistant. Ask anything naturally.",
-    sayHint: "Say: “What is in front of me?”",
+    title: "Lumora Voice",
+    subtitle: "Your central AI assistant. Control everything naturally.",
+    sayHint: "Say: “Hey Lumora” or hold Spacebar",
     icon: Mic,
-    accent: "bg-brand-700 text-white border-brand-700 hover:bg-brand-800 hover:border-brand-800",
-    mutedText: "text-brand-50",
-    iconWrap: "bg-white/15 text-white",
+    featured: true,
+  },
+  {
+    href: "/live-vision",
+    title: "Live Camera Vision",
+    subtitle: "Hands-free camera streaming for surroundings & scenes.",
+    sayHint: "Say: “Open live camera”",
+    icon: Camera,
   },
   {
     href: "/assist/object-recognition",
     title: "Object Detection",
-    subtitle: "Describe objects and surroundings from camera.",
-    sayHint: "Say: “Open object detection”",
+    subtitle: "Identify nearby objects and hear clear descriptions.",
+    sayHint: "Say: “What is in front of me?”",
     icon: ScanSearch,
-    accent: "",
-    mutedText: "text-muted",
-    iconWrap: "bg-brand-50 text-brand-700",
   },
   {
     href: "/assist/ocr",
-    title: "Read Text (OCR)",
-    subtitle: "Scan printed documents, signs, and labels aloud.",
+    title: "OCR & Document Reader",
+    subtitle: "Read printed text, signs, and labels aloud.",
     sayHint: "Say: “Read this document”",
     icon: BookOpenText,
-    accent: "",
-    mutedText: "text-muted",
-    iconWrap: "bg-brand-50 text-brand-700",
   },
   {
     href: "/assist/currency",
-    title: "Currency Recognition",
-    subtitle: "Identify Indian banknotes and hear the value.",
-    sayHint: "Say: “Identify the currency note”",
+    title: "Indian Currency",
+    subtitle: "Identify banknotes and hear their denomination.",
+    sayHint: "Say: “Identify this currency”",
     icon: Banknote,
-    accent: "",
-    mutedText: "text-muted",
-    iconWrap: "bg-brand-50 text-brand-700",
   },
   {
     href: "/assist/medicine",
@@ -61,83 +62,121 @@ const primaryActions = [
     subtitle: "Read packaging text only. No dosage advice.",
     sayHint: "Say: “Identify this medicine”",
     icon: Pill,
-    accent: "",
-    mutedText: "text-muted",
-    iconWrap: "bg-brand-50 text-brand-700",
+  },
+  {
+    href: "/translate",
+    title: "Live Translation",
+    subtitle: "Speech & text translation across 9+ languages.",
+    sayHint: "Say: “Open translator”",
+    icon: Languages,
+  },
+  {
+    href: "/motion-awareness",
+    title: "Motion Awareness",
+    subtitle: "On-device directional motion alerts (left / ahead / right).",
+    sayHint: "Say: “Open motion awareness”",
+    icon: Activity,
+  },
+  {
+    href: "/emotional-support",
+    title: "Emotional Support AI",
+    subtitle: "Calm, empathetic companion, breathing & private journal.",
+    sayHint: "Say: “I need emotional support”",
+    icon: HeartHandshake,
   },
   {
     href: "/location",
-    title: "Where Am I?",
-    subtitle: "Get your current location and walking directions.",
+    title: "Navigation & Location",
+    subtitle: "Current location and walking direction handoff.",
     sayHint: "Say: “Where am I currently?”",
     icon: MapPin,
-    accent: "",
-    mutedText: "text-muted",
-    iconWrap: "bg-brand-50 text-brand-700",
+  },
+  {
+    href: "/web-navigator",
+    title: "Website Navigator",
+    subtitle: "Search the web and open sites with voice.",
+    sayHint: "Say: “Open Google”",
+    icon: Compass,
   },
   {
     href: "/emergency",
     title: "Emergency SOS",
-    subtitle: "Start a confirmed emergency request to a guardian.",
+    subtitle: "Confirmed emergency request to trusted guardians.",
     sayHint: "Say: “Send an emergency alert”",
     icon: Siren,
-    accent: "border-danger-700 bg-danger-50 hover:bg-danger-50 hover:border-danger-900",
-    mutedText: "text-danger-900",
-    iconWrap: "bg-danger-700 text-white",
-    titleClass: "text-danger-900",
-  },
-  {
-    href: "/download",
-    title: "Install Mobile App",
-    subtitle: "Add Lumora AI to your Android or iPhone home screen.",
-    sayHint: "Full-screen PWA · TalkBack & VoiceOver ready",
-    icon: Download,
-    accent: "",
-    mutedText: "text-muted",
-    iconWrap: "bg-navy-900 text-white",
+    danger: true,
   },
 ];
 
 export default function Home() {
   return (
     <>
-      {/* Voice-First Accessible Hero */}
-      <section className="border-b-2 border-line bg-white py-12 sm:py-16">
+      {/* Lumora Blue Voice-First Hero */}
+      <section className="border-b border-line bg-gradient-to-br from-[#F7FBFF] via-white to-[#E6F1FF] py-14 sm:py-18">
         <div className="container-page">
-          <div className="max-w-3xl">
-            <p className="eyebrow">Voice-first accessibility platform</p>
-            <h1 className="display">
-              See the world. <span className="text-brand-700">Hear the possibilities.</span>
-            </h1>
-            <p className="lede">
-              Lumora AI is built for blind and visually impaired people. Use your voice or large,
-              high-contrast controls to understand your surroundings, read text, identify currency
-              and medicine labels, navigate, and stay safe.
-            </p>
+          <div className="grid gap-10 lg:grid-cols-[1.2fr_.8fr] lg:items-center">
+            <div>
+              <p className="eyebrow">Voice-first AI accessibility ecosystem</p>
+              <h1 className="display">
+                See the world.{" "}
+                <span className="bg-gradient-to-r from-brand-700 to-electric bg-clip-text text-transparent">
+                  Hear the possibilities.
+                </span>
+              </h1>
+              <p className="lede">
+                Designed for blind and visually impaired individuals to independently understand
+                their surroundings, read text, translate languages, navigate, browse websites,
+                connect with guardians, and receive calm emotional support.
+              </p>
 
-            <div className="mt-8 flex flex-wrap gap-4">
-              <Link href="/voice" className="button-primary min-h-14 px-8 text-lg">
-                <Mic size={22} aria-hidden="true" />
-                Start Lumora Voice
-              </Link>
-              <Link href="/download" className="button-secondary min-h-14 px-7 text-lg">
-                <Download size={22} aria-hidden="true" />
-                Install Mobile App
-              </Link>
+              <div className="mt-8 flex flex-wrap gap-4">
+                <Link href="/voice" className="button-primary min-h-14 px-8 text-lg">
+                  <Mic size={22} aria-hidden="true" />
+                  Start Lumora Voice
+                </Link>
+                <Link href="/download" className="button-secondary min-h-14 px-7 text-lg">
+                  <Download size={22} aria-hidden="true" />
+                  Download Android APK
+                </Link>
+              </div>
+            </div>
+
+            <div className="mx-auto w-full max-w-sm rounded-3xl border border-brand-200 bg-white p-8 text-center shadow-soft">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/lumora-logo.jpg"
+                alt="Official Lumora AI logo"
+                className="mx-auto h-36 w-36 rounded-3xl border border-line object-cover shadow-glow"
+              />
+              <p className="mt-5 text-sm font-bold uppercase tracking-[0.16em] text-brand-700">
+                Always Ready
+              </p>
+              <p className="mt-2 text-lg font-bold text-navy-900">
+                Say &ldquo;Hey Lumora&rdquo; or hold Spacebar
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                Operate every feature without looking at the screen.
+              </p>
             </div>
           </div>
 
-          {/* Instant Spoken/Keyboard Shortcut Banner */}
           <div
             role="region"
             aria-label="Voice control shortcut instructions"
-            className="mt-8 flex flex-col gap-3 rounded-2xl border-2 border-brand-100 bg-brand-50 p-5 sm:flex-row sm:items-center sm:justify-between"
+            className="mt-10 flex flex-col gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-5 sm:flex-row sm:items-center sm:justify-between"
           >
             <div className="flex items-start gap-3">
               <Volume2 className="mt-0.5 h-6 w-6 shrink-0 text-brand-700" aria-hidden="true" />
               <p className="text-base font-bold text-brand-900">
-                Say <strong className="text-navy-900">&ldquo;Hey Lumora&rdquo;</strong> (when wake word is enabled) or hold <kbd className="rounded-md border border-brand-700 bg-white px-2 py-0.5 text-sm font-bold text-navy-900">Spacebar</kbd> anywhere to speak, release to send. Press{" "}
-                <kbd className="rounded-md border border-brand-700 bg-white px-2 py-0.5 text-sm font-bold text-navy-900">Escape</kbd> to stop speaking.
+                Say <strong className="text-navy-900">&ldquo;Hey Lumora&rdquo;</strong> (wake word) or hold{" "}
+                <kbd className="rounded-md border border-brand-600 bg-white px-2 py-0.5 text-sm font-bold text-navy-900">
+                  Spacebar
+                </kbd>{" "}
+                anywhere to speak, release to send. Press{" "}
+                <kbd className="rounded-md border border-brand-600 bg-white px-2 py-0.5 text-sm font-bold text-navy-900">
+                  Escape
+                </kbd>{" "}
+                to interrupt.
               </p>
             </div>
             <Link
@@ -150,52 +189,84 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Primary Large-Target Action Launcher */}
-      <section className="section bg-canvas" aria-labelledby="quick-actions-heading">
+      {/* Complete Ecosystem Action Grid */}
+      <section className="section bg-canvas" aria-labelledby="ecosystem-heading">
         <div className="container-page">
           <div className="max-w-2xl">
-            <p className="eyebrow">All tools in one place</p>
-            <h2 id="quick-actions-heading" className="title">
-              Choose a task by tap, keyboard, or voice.
+            <p className="eyebrow">All 12 assistive capabilities</p>
+            <h2 id="ecosystem-heading" className="title">
+              One voice assistant. Every module.
             </h2>
           </div>
 
-          <nav aria-label="Primary Lumora tools" className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <nav aria-label="Lumora AI modules" className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {primaryActions.map((item) => {
               const Icon = item.icon;
-              const isDark = item.href === "/voice";
+              if (item.featured) {
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="action-tile group border-brand-700 bg-gradient-to-br from-brand-700 to-brand-600 text-white hover:from-brand-800 hover:to-brand-700"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="grid h-14 w-14 place-items-center rounded-xl bg-white/20 text-white">
+                        <Icon size={28} aria-hidden="true" />
+                      </span>
+                      <ArrowRight size={22} aria-hidden="true" className="mt-1 text-white" />
+                    </div>
+                    <div className="mt-5">
+                      <h3 className="text-xl font-bold text-white">{item.title}</h3>
+                      <p className="mt-1.5 text-base leading-6 text-brand-50">{item.subtitle}</p>
+                      <p className="mt-3 text-sm font-bold text-brand-100">{item.sayHint}</p>
+                    </div>
+                  </Link>
+                );
+              }
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`action-tile group ${item.accent}`}
+                  className={`action-tile group ${
+                    item.danger ? "border-danger-700 bg-danger-50 hover:border-danger-900" : ""
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <span className={`grid h-14 w-14 place-items-center rounded-xl ${item.iconWrap}`}>
+                    <span
+                      className={`grid h-14 w-14 place-items-center rounded-xl ${
+                        item.danger
+                          ? "bg-danger-700 text-white"
+                          : "bg-brand-50 text-brand-700"
+                      }`}
+                    >
                       <Icon size={28} aria-hidden="true" />
                     </span>
                     <ArrowRight
                       size={22}
                       aria-hidden="true"
                       className={`mt-1 transition-transform group-hover:translate-x-1 ${
-                        isDark ? "text-white" : "text-brand-700"
+                        item.danger ? "text-danger-700" : "text-brand-700"
                       }`}
                     />
                   </div>
                   <div className="mt-5">
                     <h3
                       className={`text-xl font-bold ${
-                        item.titleClass ?? (isDark ? "text-white" : "text-navy-900")
+                        item.danger ? "text-danger-900" : "text-navy-900"
                       }`}
                     >
                       {item.title}
                     </h3>
-                    <p className={`mt-1.5 text-base leading-6 ${item.mutedText}`}>
+                    <p
+                      className={`mt-1.5 text-base leading-6 ${
+                        item.danger ? "text-danger-900" : "text-muted"
+                      }`}
+                    >
                       {item.subtitle}
                     </p>
                     <p
                       className={`mt-3 text-sm font-bold ${
-                        isDark ? "text-brand-100" : "text-brand-700"
+                        item.danger ? "text-danger-700" : "text-brand-700"
                       }`}
                     >
                       {item.sayHint}
@@ -209,50 +280,48 @@ export default function Home() {
       </section>
 
       {/* Keyboard & Screen-Reader Reference */}
-      <section className="section bg-navy-900 text-white" aria-labelledby="shortcuts-heading">
+      <section className="section bg-gradient-to-r from-[#071830] via-[#0A254A] to-[#0E3266] text-white" aria-labelledby="shortcuts-heading">
         <div className="container-page grid gap-8 lg:grid-cols-[.9fr_1.1fr] lg:items-center">
           <div>
-            <p className="text-sm font-bold uppercase tracking-[0.16em] text-brand-100">
-              Hands-free &amp; keyboard friendly
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-brand-200">
+              Built for independence
             </p>
             <h2 id="shortcuts-heading" className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
               Operate Lumora without looking at the screen.
             </h2>
-            <p className="mt-4 text-lg leading-8 text-slate-200">
-              Every page supports screen readers (TalkBack, VoiceOver, NVDA), high-contrast focus
-              outlines, and direct voice commands.
+            <p className="mt-4 text-lg leading-8 text-brand-100">
+              Full TalkBack, VoiceOver, and NVDA compatibility, adjustable text size, dark mode,
+              high-contrast mode, and natural voice control.
             </p>
           </div>
           <dl className="grid gap-4 sm:grid-cols-2">
             {[
-              ["Hold Spacebar", "Activate microphone and speak a command, then release to send."],
+              ["“Hey Lumora”", "Hands-free wake word activation when enabled in Voice settings."],
+              ["Hold Spacebar", "Push-to-talk from any page. Release to send your command."],
               ["Press Escape", "Immediately stop speaking or cancel an active request."],
               ["Alt + M", "Toggle voice listening on or off without holding a key."],
-              ["Tab / Shift + Tab", "Jump cleanly between large, clearly labeled controls."],
             ].map(([key, desc]) => (
-              <div key={key} className="rounded-2xl border border-white/25 bg-navy-800 p-5">
+              <div key={key} className="rounded-2xl border border-white/20 bg-white/10 p-5">
                 <dt className="flex items-center gap-2 text-lg font-bold text-white">
-                  <Keyboard size={20} className="text-brand-100" aria-hidden="true" />
+                  <Keyboard size={20} className="text-brand-200" aria-hidden="true" />
                   {key}
                 </dt>
-                <dd className="mt-2 text-base leading-6 text-slate-200">{desc}</dd>
+                <dd className="mt-2 text-base leading-6 text-brand-100">{desc}</dd>
               </div>
             ))}
           </dl>
         </div>
       </section>
 
-      {/* Guardian & Trust */}
-      <section className="section bg-white" aria-labelledby="guardian-heading">
+      {/* Guardian & Mobile */}
+      <section className="section bg-white">
         <div className="container-page grid gap-8 md:grid-cols-2">
           <div className="card">
             <ShieldCheck className="h-10 w-10 text-brand-700" aria-hidden="true" />
-            <h2 id="guardian-heading" className="mt-4 text-2xl font-bold text-navy-900">
-              Trusted Guardian Connection
-            </h2>
+            <h2 className="mt-4 text-2xl font-bold text-navy-900">Guardian &amp; Safety Dashboard</h2>
             <p className="mt-3 text-base leading-7 text-muted">
-              Connect a trusted guardian with explicit consent controls. You decide what they can
-              access and can revoke access anytime.
+              Consent-based guardian pairing, access controls, location sharing, and emergency
+              workflows. Private emotional conversations are never shared automatically.
             </p>
             <Link href="/guardian-dashboard" className="button-secondary mt-6">
               Open Guardian Dashboard
@@ -261,15 +330,13 @@ export default function Home() {
 
           <div className="card bg-brand-50">
             <Download className="h-10 w-10 text-brand-700" aria-hidden="true" />
-            <h2 className="mt-4 text-2xl font-bold text-navy-900">
-              Installable on Android &amp; iOS
-            </h2>
+            <h2 className="mt-4 text-2xl font-bold text-navy-900">Android APK &amp; Mobile App</h2>
             <p className="mt-3 text-base leading-7 text-brand-900">
-              Add Lumora AI to your phone home screen for one-tap access, offline shell launch, and
-              built-in shortcuts to Voice, Object Detection, OCR, and SOS.
+              Build and download the real Capacitor Android APK via GitHub Actions, or install the
+              progressive mobile app straight from your browser.
             </p>
             <Link href="/download" className="button-primary mt-6">
-              Get the Mobile App
+              Get Android APK
             </Link>
           </div>
         </div>

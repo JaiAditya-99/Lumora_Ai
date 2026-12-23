@@ -47,7 +47,7 @@ jobs:
               appName: "Lumora AI",
               webDir: "public",
               server: { url, cleartext: false, androidScheme: "https" },
-              android: { backgroundColor: "#056357", allowMixedContent: false, captureInput: true }
+              android: { backgroundColor: "#0062DB", allowMixedContent: false, captureInput: true }
             };
             fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
           '
