@@ -1,11 +1,14 @@
 name: Build Android APK
 
 on:
+  push:
+    branches: ["main"]
   workflow_dispatch:
     inputs:
       server_url:
-        description: "Deployed HTTPS URL of your Lumora AI app (e.g. https://lumora-ai.vercel.app)"
-        required: true
+        description: "Deployed HTTPS URL of your Lumora AI app"
+        required: false
+        default: "https://lumora-ai-jai-afa8.vercel.app"
         type: string
 
 permissions:
@@ -37,7 +40,7 @@ jobs:
 
       - name: Generate Android project
         env:
-          LUMORA_ANDROID_SERVER_URL: ${{ inputs.server_url }}
+          LUMORA_ANDROID_SERVER_URL: ${{ inputs.server_url || 'https://lumora-ai-jai-afa8.vercel.app' }}
         run: |
           node -e '
             const fs = require("fs");

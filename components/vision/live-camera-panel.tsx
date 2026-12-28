@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, LoaderCircle, Pause, Play, Square, Volume2 } from "lucide-react";
-import { speakText, stopSpeech } from "@/lib/voice/speech";
+import { isSpeechSynthesisSupported, speakText, stopSpeech } from "@/lib/voice/speech";
 import { useVoice } from "@/components/voice/voice-provider";
 
 type VisionMode = "object-recognition" | "ocr" | "currency" | "medicine";
@@ -14,95 +14,260 @@ const MODE_LABELS: Record<VisionMode, string> = {
   medicine: "Medicine Packaging",
 };
 
+function computeFrameSignature(video: HTMLVideoElement): Uint8Array | null {
+  if (video.videoWidth === 0 || video.videoHeight === 0) return null;
+  const w = 32;
+  const h = 18;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(video, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h).data;
+  const lum = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i += 1) {
+    const p = i * 4;
+    lum[i] = Math.round((data[p] + data[p + 1] + data[p + 2]) / 3);
+  }
+  return lum;
+}
+
+function sceneChanged(prev: Uint8Array | null, next: Uint8Array, threshold = 10): boolean {
+  if (!prev || prev.length !== next.length) return true;
+  let diffSum = 0;
+  for (let i = 0; i < next.length; i += 1) {
+    diffSum += Math.abs(next[i] - prev[i]);
+  }
+  return diffSum / next.length >= threshold;
+}
+
+function normalizeText(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+}
+
 export function LiveCameraPanel() {
   const { language, speechRate } = useVoice();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const intervalRef = useRef<number | null>(null);
+  const nextTimerRef = useRef<number | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const prevSigRef = useRef<Uint8Array | null>(null);
+  const lastSpokenRef = useRef("");
+  const activeRef = useRef(false);
+  const pausedRef = useRef(false);
+  const autoScanRef = useRef(true);
+  const speakingRef = useRef(false);
+  const busyRef = useRef(false);
+  const modeRef = useRef<VisionMode>("object-recognition");
 
   const [mode, setMode] = useState<VisionMode>("object-recognition");
   const [active, setActive] = useState(false);
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [autoScan, setAutoScan] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [autoScan, setAutoScan] = useState(true);
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("Camera is off. Press Start Live Camera to begin.");
 
-  const stopCamera = useCallback(() => {
-    if (intervalRef.current !== null) {
-      window.clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-    setActive(false);
-    setPaused(false);
-    setAutoScan(false);
-    setStatus("Camera stopped.");
-    stopSpeech();
-    speakText("Camera stopped.", { lang: language, rate: speechRate });
-  }, [language, speechRate]);
+  useEffect(() => { activeRef.current = active; }, [active]);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
+  useEffect(() => { autoScanRef.current = autoScan; }, [autoScan]);
+  useEffect(() => { modeRef.current = mode; }, [mode]);
 
-  useEffect(() => () => {
-    if (intervalRef.current !== null) window.clearInterval(intervalRef.current);
-    streamRef.current?.getTracks().forEach((t) => t.stop());
+  const clearScheduled = useCallback(() => {
+    if (nextTimerRef.current !== null) {
+      window.clearTimeout(nextTimerRef.current);
+      nextTimerRef.current = null;
+    }
   }, []);
 
-  const analyzeFrame = useCallback(async () => {
-    const video = videoRef.current;
-    if (!video || !streamRef.current || paused || busy) return;
-    setBusy(true);
-    setError("");
-    setStatus(`Analyzing frame for ${MODE_LABELS[mode]}…`);
+  const speakSequentially = useCallback(
+    (text: string): Promise<void> =>
+      new Promise((resolve) => {
+        if (!isSpeechSynthesisSupported() || !text.trim()) {
+          resolve();
+          return;
+        }
+        speakingRef.current = true;
+        setSpeaking(true);
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          speakingRef.current = false;
+          setSpeaking(false);
+          resolve();
+        };
+        const started = speakText(text, {
+          lang: language,
+          rate: speechRate,
+          onEnd: finish,
+          onError: finish,
+        });
+        if (!started) {
+          finish();
+          return;
+        }
+        // Safety ceiling so a stalled browser TTS callback never freezes the loop.
+        const maxWait = Math.min(20_000, Math.max(4_000, text.length * 85));
+        window.setTimeout(finish, maxWait);
+      }),
+    [language, speechRate],
+  );
 
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth || 960;
-    canvas.height = video.videoHeight || 540;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) {
-      setBusy(false);
-      return;
-    }
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  const stopCamera = useCallback(() => {
+    clearScheduled();
+    abortRef.current?.abort();
+    abortRef.current = null;
+    stopSpeech();
+    speakingRef.current = false;
+    setSpeaking(false);
+    busyRef.current = false;
+    setBusy(false);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    prevSigRef.current = null;
+    lastSpokenRef.current = "";
+    if (videoRef.current) videoRef.current.srcObject = null;
+    activeRef.current = false;
+    setActive(false);
+    pausedRef.current = false;
+    setPaused(false);
+    setStatus("Camera stopped.");
+    speakText("Camera stopped.", { lang: language, rate: speechRate });
+  }, [clearScheduled, language, speechRate]);
 
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, "image/jpeg", 0.8),
-    );
-    if (!blob) {
-      setBusy(false);
-      return;
-    }
+  useEffect(() => () => {
+    clearScheduled();
+    abortRef.current?.abort();
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+  }, [clearScheduled]);
 
-    const formData = new FormData();
-    formData.append("image", new File([blob], `live-${mode}.jpg`, { type: "image/jpeg" }));
+  const scheduleNextScanRef = useRef<(delayMs: number) => void>(() => {});
 
-    try {
-      const res = await fetch(`/api/vision/${mode}`, { method: "POST", body: formData });
-      const data = (await res.json().catch(() => ({}))) as { error?: string; result?: { text?: string } };
-      if (res.status === 401) {
-        const msg = "Please sign in first to use Live Vision analysis.";
-        setError(msg);
-        setAutoScan(false);
-        speakText(msg, { lang: language, rate: speechRate });
+  const analyzeFrame = useCallback(
+    async (force = false) => {
+      const video = videoRef.current;
+      if (!video || !streamRef.current || !activeRef.current || pausedRef.current) return;
+      // Strict concurrency guard: never overlap API requests OR ongoing speech!
+      if (busyRef.current || speakingRef.current) {
+        if (autoScanRef.current) scheduleNextScanRef.current(600);
         return;
       }
-      if (!res.ok || !data.result?.text) {
-        const msg = data.error || "Could not analyze this frame.";
-        setError(msg);
+
+      const sig = computeFrameSignature(video);
+      if (!force && sig && !sceneChanged(prevSigRef.current, sig, 10)) {
+        setStatus("Scene unchanged — holding quiet until view changes.");
+        if (autoScanRef.current) scheduleNextScanRef.current(1500);
         return;
       }
-      const text = data.result.text.trim();
-      setResult(text);
-      setStatus("Result ready.");
-      speakText(text, { lang: language, rate: speechRate });
-    } catch {
-      setError("Network error while analyzing camera frame.");
-    } finally {
-      setBusy(false);
-    }
-  }, [busy, language, mode, paused, speechRate]);
+
+      busyRef.current = true;
+      setBusy(true);
+      setError("");
+      const currentMode = modeRef.current;
+      setStatus(`Analyzing ${MODE_LABELS[currentMode]}…`);
+
+      // Smaller, fast-upload frame for quicker Gemini response times.
+      const maxW = 640;
+      const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((video.videoWidth || 640) * scale));
+      canvas.height = Math.max(1, Math.round((video.videoHeight || 360) * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.68),
+      );
+      if (!blob || !activeRef.current) {
+        busyRef.current = false;
+        setBusy(false);
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("image", new File([blob], `live-${currentMode}.jpg`, { type: "image/jpeg" }));
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      try {
+        const res = await fetch(`/api/vision/${currentMode}`, {
+          method: "POST",
+          body: formData,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted || !activeRef.current) return;
+
+        const data = (await res.json().catch(() => ({}))) as { error?: string; result?: { text?: string } };
+        if (res.status === 401) {
+          const msg = "Please sign in first to use Live Vision analysis.";
+          setError(msg);
+          autoScanRef.current = false;
+          setAutoScan(false);
+          await speakSequentially(msg);
+          return;
+        }
+        if (!res.ok || !data.result?.text) {
+          setError(data.error || "Could not analyze this frame.");
+          if (autoScanRef.current) scheduleNextScanRef.current(3000);
+          return;
+        }
+
+        if (sig) prevSigRef.current = sig;
+        const text = data.result.text.trim();
+        setResult(text);
+
+        // Only speak if content meaningfully changed, OR if user forced a manual scan.
+        const norm = normalizeText(text);
+        if (force || norm !== normalizeText(lastSpokenRef.current)) {
+          lastSpokenRef.current = text;
+          setStatus("Speaking result… next scan waits until speech finishes.");
+          busyRef.current = false;
+          setBusy(false);
+          await speakSequentially(text);
+          if (activeRef.current && !pausedRef.current && autoScanRef.current) {
+            setStatus("Ready — watching for scene changes…");
+            scheduleNextScanRef.current(1500);
+          }
+          return;
+        }
+
+        setStatus("Same view — staying quiet.");
+        if (activeRef.current && !pausedRef.current && autoScanRef.current) {
+          scheduleNextScanRef.current(2200);
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        setError("Network error while analyzing camera frame.");
+        if (autoScanRef.current) scheduleNextScanRef.current(3000);
+      } finally {
+        busyRef.current = false;
+        setBusy(false);
+        if (abortRef.current === controller) abortRef.current = null;
+      }
+    },
+    [speakSequentially],
+  );
+
+  useEffect(() => {
+    scheduleNextScanRef.current = (delayMs: number) => {
+      clearScheduled();
+      if (!activeRef.current || pausedRef.current || !autoScanRef.current) return;
+      nextTimerRef.current = window.setTimeout(() => {
+        void analyzeFrame(false);
+      }, delayMs);
+    };
+  }, [analyzeFrame, clearScheduled]);
 
   async function startCamera() {
     setError("");
@@ -114,7 +279,7 @@ export function LiveCameraPanel() {
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 960 }, height: { ideal: 540 } },
         audio: false,
       });
       streamRef.current = stream;
@@ -122,11 +287,15 @@ export function LiveCameraPanel() {
         videoRef.current.srcObject = stream;
         await videoRef.current.play().catch(() => {});
       }
+      prevSigRef.current = null;
+      lastSpokenRef.current = "";
+      activeRef.current = true;
       setActive(true);
+      pausedRef.current = false;
       setPaused(false);
-      const msg = `Live camera active in ${MODE_LABELS[mode]} mode. Tap Scan Now or enable Auto-Scan.`;
-      setStatus(msg);
-      speakText(msg, { lang: language, rate: speechRate });
+      setStatus(`Live camera active in ${MODE_LABELS[mode]} mode. Scanning first frame…`);
+      // Trigger first scan promptly with zero voice overlap.
+      scheduleNextScanRef.current(500);
     } catch {
       const msg = "Camera permission was denied or unavailable. Please allow camera access in your browser settings.";
       setError(msg);
@@ -134,37 +303,32 @@ export function LiveCameraPanel() {
     }
   }
 
-  useEffect(() => {
-    if (intervalRef.current !== null) {
-      window.clearInterval(intervalRef.current);
-      intervalRef.current = null;
-    }
-    if (active && autoScan && !paused) {
-      intervalRef.current = window.setInterval(() => {
-        void analyzeFrame();
-      }, 6500);
-    }
-    return () => {
-      if (intervalRef.current !== null) window.clearInterval(intervalRef.current);
-    };
-  }, [active, autoScan, paused, analyzeFrame]);
-
   return (
     <div className="space-y-6">
       <div className="card space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="eyebrow mb-1">Live camera stream</p>
+            <p className="eyebrow mb-1">Serialized voice · Change detection</p>
             <h2 className="text-2xl font-bold text-navy-900">Hands-Free Visual Assistant</h2>
           </div>
           <span
             className={`status ${
-              active && !paused
-                ? "border-success-700 bg-success-50 text-success-700"
-                : "border-line bg-canvas text-muted"
+              speaking
+                ? "border-brand-700 bg-brand-50 text-brand-800"
+                : active && !paused
+                  ? "border-success-700 bg-success-50 text-success-700"
+                  : "border-line bg-canvas text-muted"
             }`}
           >
-            {active ? (paused ? "Paused" : "Camera On · Recording View") : "Camera Off"}
+            {speaking
+              ? "Speaking (Scan paused)"
+              : busy
+                ? "Analyzing…"
+                : active
+                  ? paused
+                    ? "Paused"
+                    : "Camera On"
+                  : "Camera Off"}
           </span>
         </div>
 
@@ -176,7 +340,12 @@ export function LiveCameraPanel() {
               type="button"
               role="radio"
               aria-checked={mode === item}
-              onClick={() => setMode(item)}
+              onClick={() => {
+                setMode(item);
+                modeRef.current = item;
+                prevSigRef.current = null;
+                lastSpokenRef.current = "";
+              }}
               className={`button text-sm ${
                 mode === item
                   ? "bg-brand-700 text-white"
@@ -208,7 +377,13 @@ export function LiveCameraPanel() {
             <>
               <button
                 type="button"
-                onClick={() => void analyzeFrame()}
+                onClick={() => {
+                  clearScheduled();
+                  stopSpeech();
+                  speakingRef.current = false;
+                  setSpeaking(false);
+                  void analyzeFrame(true);
+                }}
                 disabled={busy || paused}
                 className="button-primary disabled:opacity-50"
               >
@@ -217,14 +392,37 @@ export function LiveCameraPanel() {
               </button>
               <button
                 type="button"
-                onClick={() => setAutoScan((v) => !v)}
+                onClick={() => {
+                  const next = !autoScan;
+                  autoScanRef.current = next;
+                  setAutoScan(next);
+                  if (next && activeRef.current && !pausedRef.current) {
+                    scheduleNextScanRef.current(600);
+                  } else {
+                    clearScheduled();
+                  }
+                }}
                 className={`button ${autoScan ? "bg-brand-800 text-white" : "button-secondary"}`}
               >
-                {autoScan ? "Auto-Scan: On (6.5s)" : "Enable Auto-Scan"}
+                {autoScan ? "Auto-Scan: On (smart)" : "Auto-Scan: Off"}
               </button>
               <button
                 type="button"
-                onClick={() => setPaused((p) => !p)}
+                onClick={() => {
+                  const next = !paused;
+                  pausedRef.current = next;
+                  setPaused(next);
+                  if (next) {
+                    clearScheduled();
+                    stopSpeech();
+                    speakingRef.current = false;
+                    setSpeaking(false);
+                    setStatus("Paused.");
+                  } else if (autoScanRef.current) {
+                    setStatus("Resumed — watching for scene changes…");
+                    scheduleNextScanRef.current(400);
+                  }
+                }}
                 className="button-secondary"
               >
                 {paused ? <Play size={18} aria-hidden="true" /> : <Pause size={18} aria-hidden="true" />}
@@ -253,7 +451,7 @@ export function LiveCameraPanel() {
         )}
 
         <p className="rounded-xl border border-amber-800/30 bg-amber-100 p-4 text-sm font-semibold text-amber-800">
-          Safety note: Live Vision provides assistive awareness only. Never assume an object or path is safe to approach based solely on camera recognition.
+          Safety note: Live Vision waits until each spoken description finishes before scanning again, and provides assistive awareness only. Never assume an object or path is safe based solely on camera recognition.
         </p>
       </div>
 
@@ -263,7 +461,7 @@ export function LiveCameraPanel() {
             <h3 className="text-xl font-bold text-navy-900">Latest Result</h3>
             <button
               type="button"
-              onClick={() => speakText(result, { lang: language, rate: speechRate })}
+              onClick={() => void speakSequentially(result)}
               className="button-secondary text-sm"
             >
               <Volume2 size={16} aria-hidden="true" />
