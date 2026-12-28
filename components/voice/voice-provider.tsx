@@ -90,7 +90,8 @@ const CONTRAST_STORAGE_KEY = "lumora.a11y.highContrast";
 const SCALE_STORAGE_KEY = "lumora.a11y.textScale";
 const COMPANION_STORAGE_KEY = "lumora.voice.companionMode";
 
-const WAKE_WORD_REGEX = /\b(?:hey|hi|hello|ok|okay)\s+(?:lumora|lamora|laura|lumorah|lumera|alora)\b[,:\s]*/i;
+const WAKE_WORD_REGEX =
+  /\b(?:hey|hi|hello|ok|okay|yo|a)\s+(?:lumora|lamora|laura|lumorah|lumera|alora|luma|aura|tomorrow|mora|dora|lamoura|no\s+more)\b[,:\s]*/i;
 
 function extractWakeCommand(transcript: string): { detected: boolean; command: string } {
   const match = WAKE_WORD_REGEX.exec(transcript);
@@ -1312,6 +1313,41 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
     let cancelled = false;
     let triggerHandled = false;
+    let interimTriggerTimer: number | null = null;
+    let handoffTimer: number | null = null;
+
+    const clearWakeTimers = () => {
+      if (interimTriggerTimer !== null) {
+        window.clearTimeout(interimTriggerTimer);
+        interimTriggerTimer = null;
+      }
+      if (handoffTimer !== null) {
+        window.clearTimeout(handoffTimer);
+        handoffTimer = null;
+      }
+    };
+
+    const fireWakeTrigger = (command: string) => {
+      if (cancelled || triggerHandled || stateRef.current !== "idle") return;
+      triggerHandled = true;
+      clearWakeTimers();
+      stopWakeListener();
+
+      if (pathnameRef.current !== "/voice") {
+        router.push("/voice");
+      }
+
+      // Wait briefly so Chrome/macOS/Android fully release the microphone handle
+      // before opening the command SpeechRecognition session.
+      handoffTimer = window.setTimeout(() => {
+        handoffTimer = null;
+        if (command.length > 0) {
+          void submitCommand(command);
+        } else {
+          startListeningRef.current({ announceListening: true });
+        }
+      }, 320);
+    };
 
     const startWakeListener = () => {
       if (cancelled || !wakeWordEnabledRef.current || stateRef.current !== "idle" || recognitionRef.current) {
@@ -1335,21 +1371,18 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           const { detected, command } = extractWakeCommand(text);
           if (!detected) continue;
 
-          // Wait briefly if the user is still mid-sentence after saying "Hey Lumora".
-          if (command.length === 0 && !res?.isFinal) continue;
-          if (command.length > 0 && !res?.isFinal && command.split(/\s+/).length < 2) continue;
-
-          triggerHandled = true;
-          stopWakeListener();
-
-          if (pathnameRef.current !== "/voice") {
-            router.push("/voice");
+          if (res?.isFinal) {
+            fireWakeTrigger(command);
+            return;
           }
-          if (command.length > 0) {
-            void submitCommand(command);
-          } else {
-            startListeningRef.current({ announceListening: true });
-          }
+
+          // Interim detection: trigger after a short pause so users don't wait
+          // for Chrome's slow finalization when saying just "Hey Lumora".
+          if (interimTriggerTimer !== null) window.clearTimeout(interimTriggerTimer);
+          interimTriggerTimer = window.setTimeout(() => {
+            interimTriggerTimer = null;
+            fireWakeTrigger(command);
+          }, command.length > 0 ? 900 : 550);
           return;
         }
       };
@@ -1357,6 +1390,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       wakeRec.onerror = (event) => {
         const code = event.error || "";
         if (code === "not-allowed" || code === "service-not-allowed") {
+          clearWakeTimers();
           stopWakeListener();
           wakeWordEnabledRef.current = false;
           setWakeWordEnabledState(false);
@@ -1397,6 +1431,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelled = true;
+      clearWakeTimers();
       stopWakeListener();
     };
   }, [language, router, speak, state, submitCommand, wakeWordEnabled]);
