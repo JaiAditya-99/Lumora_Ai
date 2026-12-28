@@ -465,7 +465,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
               reject(new Error("The location request timed out. Please try again."));
             }
           },
-          { enableHighAccuracy: false, timeout: 10_000, maximumAge: 30_000 },
+          { enableHighAccuracy: true, timeout: 12_000, maximumAge: 15_000 },
         );
       }),
     [],
@@ -625,11 +625,28 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           return true;
         }
         case "getCurrentLocation": {
-          setState("executing");
-          setStatusMessage("Requesting your current location…");
+          transitionTo("executing", "Finding your precise locality and city…");
           try {
             const coords = await getCurrentCoords();
-            const msg = `Your current location is latitude ${coords.latitude.toFixed(4)}, longitude ${coords.longitude.toFixed(4)}, accurate to about ${Math.round(coords.accuracy)} meters.`;
+            let msg = "";
+            try {
+              const geoRes = await fetch("/api/location", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ latitude: coords.latitude, longitude: coords.longitude }),
+              });
+              const geo = (await geoRes.json().catch(() => ({}))) as { spoken?: string; shortAddress?: string };
+              if (geoRes.ok && geo.spoken) {
+                const accuracyText =
+                  coords.accuracy > 0 ? ` Accuracy is about ${Math.round(coords.accuracy)} meters.` : "";
+                msg = `${geo.spoken}${accuracyText}`;
+              }
+            } catch {
+              // Handled below without reading raw coordinates aloud.
+            }
+            if (!msg) {
+              msg = "I found your device location, but could not look up the exact street and city name right now. Please try again in a moment.";
+            }
             appendMessage("assistant", msg, {
               toolName: "getCurrentLocation",
               status: "ok",
