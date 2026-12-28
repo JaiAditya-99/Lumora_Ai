@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runGeminiVoiceAgent } from "@/lib/voice/gemini";
 import type { VoiceApiRequest, VoiceLanguage } from "@/lib/voice/types";
 
+export const maxDuration = 30;
+
 const MAX_BODY_BYTES = 64 * 1024;
 const ALLOWED_LANGUAGES = new Set<VoiceLanguage>(["en-IN", "hi-IN", "te-IN"]);
 

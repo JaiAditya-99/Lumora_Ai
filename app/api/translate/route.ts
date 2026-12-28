@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+export const maxDuration = 30;
+
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const FALLBACK_MODELS = ["gemini-4-hydrogen", "gemini-4-helium", "gemini-3.5-flash"];
 

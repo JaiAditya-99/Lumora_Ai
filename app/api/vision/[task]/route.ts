@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { analyzeImage, isVisionTask, validateImage } from "@/lib/vision/provider";
 
+export const maxDuration = 60;
+
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ task: string }> }) {
