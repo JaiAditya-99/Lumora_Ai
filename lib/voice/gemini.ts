@@ -32,7 +32,8 @@ function buildSystemInstruction(context: VoiceApiRequest["context"]): string {
       ? "The user prefers concise spoken responses. Keep answers brief (1-2 short sentences unless they ask for more detail)."
       : "Keep responses clear, direct, and easy to follow by ear (typically 1-3 short sentences).",
     "CRITICAL RULES:",
-    "- Use the provided function declarations whenever the user wants to perform an action, inspect the environment, read text, identify currency, identify medicine, locate themselves, navigate, change settings, or trigger emergency assistance.",
+    "- Use the provided function declarations whenever the user wants to perform an action, inspect the environment, read text, identify currency, identify medicine, locate themselves, navigate, search the live web, read any website, change settings, or trigger emergency assistance.",
+    "- If the user asks about live/current information (news, weather, scores, timings, prices, recent events) or asks to open/read any specific website, call searchWeb or browseWebsite so you can answer from real live data.",
     "- Never claim you saw an image, sent an alert, or opened a page unless the corresponding tool executes.",
     "- Medicine safety: For medicine recognition, ONLY read or summarize visible packaging text. NEVER provide dosage, diagnosis, or treatment recommendations. Always advise consulting a doctor or pharmacist for medical advice.",
     "- Emergency safety: sendEmergencyAlert is sensitive. If the user has NOT explicitly confirmed in this turn, call sendEmergencyAlert with confirmed=false or ask clearly for confirmation. Never claim an alert was delivered unless the tool output confirms delivery.",
@@ -153,6 +154,10 @@ function defaultReplyForTools(toolCalls: ValidatedToolCall[]): string {
         : "Emotional support mode turned off.";
     case "startBreathingExercise":
       return "Let's take a calm breathing exercise together.";
+    case "searchWeb":
+      return `Searching the web for ${first.args.query}.`;
+    case "browseWebsite":
+      return `Opening and reading ${first.args.url} inside Lumora.`;
   }
 }
 

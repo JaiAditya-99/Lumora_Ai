@@ -113,6 +113,26 @@ export function parseOfflineCommand(
     };
   }
 
+  // Web search & in-app website reading
+  const webSearchMatch = text.match(/^(?:search(?: for| the web for)?|google|look up|find online)\s+(.+)$/);
+  if (webSearchMatch?.[1]) {
+    const query = webSearchMatch[1].trim();
+    return {
+      matched: true,
+      reply: `Searching the web for ${query}.`,
+      toolCalls: [{ name: "searchWeb", args: { query } }],
+    };
+  }
+  const browseMatch = text.match(/^(?:browse|read website|open website|visit)\s+([a-z0-9.-]+\.[a-z]{2,}(?:\/\S*)?)$/i);
+  if (browseMatch?.[1]) {
+    const url = browseMatch[1].trim();
+    return {
+      matched: true,
+      reply: `Opening ${url} inside Lumora.`,
+      toolCalls: [{ name: "browseWebsite", args: { url } }],
+    };
+  }
+
   // Stop speaking
   if (/^(stop|quiet|silence|mute|stop speaking|be quiet|hush)$/.test(text)) {
     return {

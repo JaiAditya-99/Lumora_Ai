@@ -604,6 +604,120 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
           startBreathingExercise();
           return true;
         }
+        case "searchWeb":
+        case "browseWebsite": {
+          const isSearch = call.name === "searchWeb";
+          const label = isSearch ? call.args.query : call.args.url;
+          transitionTo(
+            "executing",
+            isSearch
+              ? `Searching the web for "${label}"…`
+              : `Reading ${label} inside Lumora…`,
+          );
+          try {
+            const browseRes = await fetch("/api/browse", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(
+                isSearch ? { query: call.args.query } : { url: call.args.url },
+              ),
+            });
+            const browseData = (await browseRes.json().catch(() => ({}))) as {
+              error?: string;
+              mode?: "search" | "page";
+              title?: string;
+              results?: Array<{ title: string; href: string; snippet: string }>;
+              blocks?: Array<{ type: "heading" | "text"; text: string }>;
+            };
+
+            if (!browseRes.ok) {
+              const errMsg =
+                browseData.error || "Could not reach that website right now.";
+              appendMessage("assistant", errMsg, {
+                toolName: call.name,
+                status: "error",
+                actionUrl: "/web-navigator",
+                actionLabel: "Open Website Navigator",
+              });
+              speak(errMsg, { continueHandsFree: true });
+              return true;
+            }
+
+            const rawText =
+              browseData.mode === "search"
+                ? (browseData.results ?? [])
+                    .slice(0, 6)
+                    .map((r, i) => `${i + 1}. ${r.title}: ${r.snippet}`)
+                    .join("\n") || "No results found."
+                : `${browseData.title ?? label}\n` +
+                  (browseData.blocks ?? [])
+                    .slice(0, 14)
+                    .map((b) => b.text)
+                    .join(" ");
+
+            // Store for follow-up questions ("tell me more", "read the rest").
+            const chunks = splitIntoSpeechChunks(rawText, 360);
+            setTextChunks(chunks);
+            setChunkIndex(0);
+            setLastVisionResult({
+              task: "ocr",
+              text: rawText.slice(0, 3500),
+              timestamp: nowTimeLabel(),
+            });
+
+            // Ask Gemini to summarize the real live web data naturally for voice.
+            let answer = chunks[0] ?? rawText.slice(0, 360);
+            try {
+              const voiceRes = await fetch("/api/voice", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  message: `Answer the user naturally based on this ${isSearch ? "web search" : "webpage"}.`,
+                  history: messagesRef.current
+                    .filter((m) => m.role === "user" || m.role === "assistant")
+                    .slice(-8)
+                    .map((m) => ({ role: m.role as "user" | "assistant", text: m.text })),
+                  context: {
+                    currentPath: pathnameRef.current,
+                    language: languageRef.current,
+                    companionMode: companionModeRef.current,
+                    lastVisionResult: {
+                      task: "ocr",
+                      text: rawText.slice(0, 2500),
+                      timestamp: nowTimeLabel(),
+                    },
+                  },
+                  toolResult: {
+                    name: call.name,
+                    success: true,
+                    output: rawText.slice(0, 2600),
+                  },
+                }),
+              });
+              const voiceData = (await voiceRes.json().catch(() => ({}))) as VoiceApiResponse;
+              if (voiceRes.ok && voiceData.reply) {
+                answer = voiceData.reply;
+              }
+            } catch {
+              // Keep direct readable chunk if Gemini summarization is temporarily busy.
+            }
+
+            const finalSpoken =
+              chunks.length > 1 ? `${answer} Say read more to hear more from this page.` : answer;
+            appendMessage("assistant", finalSpoken, {
+              toolName: call.name,
+              status: "ok",
+              actionUrl: "/web-navigator",
+              actionLabel: "Open Website Navigator",
+            });
+            speak(finalSpoken, { continueHandsFree: true });
+          } catch {
+            const errMsg = "Network error while reading that website.";
+            appendMessage("assistant", errMsg, { toolName: call.name, status: "error" });
+            speak(errMsg, { continueHandsFree: true });
+          }
+          return true;
+        }
         case "goBack": {
           const msg = "Going back to the previous page.";
           appendMessage("assistant", msg, { toolName: "goBack", status: "ok" });

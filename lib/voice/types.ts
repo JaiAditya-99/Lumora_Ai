@@ -43,7 +43,9 @@ export type VoiceToolName =
   | "setHighContrast"
   | "setTextScale"
   | "setCompanionMode"
-  | "startBreathingExercise";
+  | "startBreathingExercise"
+  | "searchWeb"
+  | "browseWebsite";
 
 export type LumoraModuleKey =
   | "home"
@@ -92,7 +94,9 @@ export type ValidatedToolCall =
   | { name: "setHighContrast"; args: { enabled: boolean } }
   | { name: "setTextScale"; args: { scale: "normal" | "large" | "xlarge" } }
   | { name: "setCompanionMode"; args: { enabled: boolean } }
-  | { name: "startBreathingExercise"; args: Record<string, never> };
+  | { name: "startBreathingExercise"; args: Record<string, never> }
+  | { name: "searchWeb"; args: { query: string } }
+  | { name: "browseWebsite"; args: { url: string } };
 
 export type VoiceMessage = {
   id: string;

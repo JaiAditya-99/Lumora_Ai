@@ -56,6 +56,8 @@ export const ALLOWED_TOOL_NAMES = new Set<VoiceToolName>([
   "setTextScale",
   "setCompanionMode",
   "startBreathingExercise",
+  "searchWeb",
+  "browseWebsite",
 ]);
 
 export const SENSITIVE_TOOLS = new Set<VoiceToolName>(["sendEmergencyAlert"]);
@@ -271,6 +273,22 @@ export function validateToolCall(
             : "normal";
       return { ok: true, call: { name, args: { scale } } };
     }
+
+    case "searchWeb": {
+      const query = typeof args.query === "string" ? args.query.trim().slice(0, 200) : "";
+      if (!query) {
+        return { ok: false, reason: "Search query must be a non-empty string." };
+      }
+      return { ok: true, call: { name, args: { query } } };
+    }
+
+    case "browseWebsite": {
+      const url = typeof args.url === "string" ? args.url.trim().slice(0, 400) : "";
+      if (!url) {
+        return { ok: false, reason: "Website URL must be a non-empty string." };
+      }
+      return { ok: true, call: { name, args: { url } } };
+    }
   }
 }
 
@@ -463,6 +481,36 @@ export const GEMINI_FUNCTION_DECLARATIONS = [
     description: "Guide the user calmly through a spoken 4-4-6 breathing exercise to reduce stress or anxiety.",
     parameters: { type: "OBJECT", properties: {} },
   },
+  {
+    name: "searchWeb",
+    description:
+      "Search the live web using Lumora's in-app accessible reader (/api/browse) to answer any current, factual, news, weather, schedule, or general web question.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        query: {
+          type: "STRING",
+          description: "The search query to look up on the web.",
+        },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "browseWebsite",
+    description:
+      "Fetch and read the content of a specific public website directly inside Lumora AI (/api/browse) to summarize it or answer questions about it.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        url: {
+          type: "STRING",
+          description: "The website URL or domain to read (e.g. wikipedia.org, bbc.com/news).",
+        },
+      },
+      required: ["url"],
+    },
+  },
 ] as const;
 
 export const TOOL_LABELS: Record<VoiceToolName, string> = {
@@ -487,4 +535,6 @@ export const TOOL_LABELS: Record<VoiceToolName, string> = {
   setTextScale: "Text Size",
   setCompanionMode: "Emotional Support Mode",
   startBreathingExercise: "Breathing Exercise",
+  searchWeb: "In-App Web Search",
+  browseWebsite: "In-App Web Reader",
 };
