@@ -91,9 +91,13 @@ const SCALE_STORAGE_KEY = "lumora.a11y.textScale";
 const COMPANION_STORAGE_KEY = "lumora.voice.companionMode";
 
 const WAKE_WORD_REGEX =
-  /\b(?:hey|hi|hello|ok|okay|yo|a)\s+(?:lumora|lamora|laura|lumorah|lumera|alora|luma|aura|tomorrow|mora|dora|lamoura|no\s+more)\b[,:\s]*/i;
+  /\b(?:(?:hey|hi|hello|ok|okay|yo)\s+)?(?:lumora|lamora|lumorah|lumera|lamoura)\b[,:\s]*|\b(?:hey|hi|hello|ok|okay|yo)\s+(?:laura|alora|luma|aura|tomorrow|mora|dora|no\s+more)\b[,:\s]*/i;
 
 function extractWakeCommand(transcript: string): { detected: boolean; command: string } {
+  // Ignore obvious self-echo of our own startup/status phrases.
+  if (/\blumora\s+(?:voice\s+is\s+ready|ai\s+is|reads\s+visible|only\s+reads|never\s+submits)\b/i.test(transcript)) {
+    return { detected: false, command: "" };
+  }
   const match = WAKE_WORD_REGEX.exec(transcript);
   if (!match) return { detected: false, command: "" };
   const after = transcript.slice(match.index + match[0].length).trim();
@@ -1414,7 +1418,8 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     [speak],
   );
 
-  // Background wake-word listener for "Hey Lumora" (runs only when enabled & idle).
+  // Background wake-word listener for "Hey Lumora" / "Lumora" barge-in interruption.
+  // Runs during idle, speaking, processing, and executing (paused only while active command mic or camera modal is open).
   useEffect(() => {
     function stopWakeListener() {
       if (wakeRestartTimerRef.current !== null) {
@@ -1437,7 +1442,14 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       setWakeWordActive(false);
     }
 
-    if (!wakeWordEnabled || state !== "idle" || recognitionRef.current || !isSpeechRecognitionSupported()) {
+    const canListenForWake =
+      state === "idle" ||
+      state === "speaking" ||
+      state === "processing" ||
+      state === "executing" ||
+      state === "awaiting_confirmation";
+
+    if (!wakeWordEnabled || !canListenForWake || recognitionRef.current || !isSpeechRecognitionSupported()) {
       stopWakeListener();
       return;
     }
@@ -1459,10 +1471,23 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     };
 
     const fireWakeTrigger = (command: string) => {
-      if (cancelled || triggerHandled || stateRef.current !== "idle") return;
+      if (cancelled || triggerHandled) return;
       triggerHandled = true;
       clearWakeTimers();
       stopWakeListener();
+
+      const current = stateRef.current;
+      // Barge-in: immediately interrupt ongoing speech, processing, or execution!
+      if (current === "speaking" || current === "processing" || current === "executing") {
+        abortControllerRef.current?.abort();
+        abortControllerRef.current = null;
+        stopSpeech();
+        if (interruptResetTimerRef.current !== null) {
+          window.clearTimeout(interruptResetTimerRef.current);
+          interruptResetTimerRef.current = null;
+        }
+        transitionTo("interrupted", "Interrupted — I'm listening.");
+      }
 
       if (pathnameRef.current !== "/voice") {
         router.push("/voice");
@@ -1473,7 +1498,11 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       handoffTimer = window.setTimeout(() => {
         handoffTimer = null;
         if (command.length > 0) {
-          void submitCommand(command);
+          if (/^(stop|quiet|cancel|shut up|silence)$/i.test(command)) {
+            interrupt();
+          } else {
+            void submitCommand(command);
+          }
         } else {
           startListeningRef.current({ announceListening: true });
         }
@@ -1481,7 +1510,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
     };
 
     const startWakeListener = () => {
-      if (cancelled || !wakeWordEnabledRef.current || stateRef.current !== "idle" || recognitionRef.current) {
+      if (cancelled || !wakeWordEnabledRef.current || recognitionRef.current) {
         return;
       }
       const wakeRec = createSpeechRecognition(language);
@@ -1495,7 +1524,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       };
 
       wakeRec.onresult = (event) => {
-        if (cancelled || triggerHandled || stateRef.current !== "idle") return;
+        if (cancelled || triggerHandled || recognitionRef.current) return;
         for (let i = event.resultIndex ?? 0; i < event.results.length; i += 1) {
           const res = event.results[i];
           const text = res?.[0]?.transcript ?? "";
@@ -1507,13 +1536,12 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
             return;
           }
 
-          // Interim detection: trigger after a short pause so users don't wait
-          // for Chrome's slow finalization when saying just "Hey Lumora".
+          // Interim detection: trigger after a short pause so users can barge in instantly.
           if (interimTriggerTimer !== null) window.clearTimeout(interimTriggerTimer);
           interimTriggerTimer = window.setTimeout(() => {
             interimTriggerTimer = null;
             fireWakeTrigger(command);
-          }, command.length > 0 ? 900 : 550);
+          }, command.length > 0 ? 800 : 450);
           return;
         }
       };
@@ -1539,7 +1567,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       wakeRec.onend = () => {
         wakeRecRef.current = null;
         setWakeWordActive(false);
-        if (cancelled || triggerHandled || !wakeWordEnabledRef.current || stateRef.current !== "idle") {
+        if (cancelled || triggerHandled || !wakeWordEnabledRef.current || recognitionRef.current) {
           return;
         }
         // Automatically re-arm continuous wake-word listening after browser silence timeout.
@@ -1565,7 +1593,7 @@ export function VoiceProvider({ children }: { children: ReactNode }) {
       clearWakeTimers();
       stopWakeListener();
     };
-  }, [language, router, speak, state, submitCommand, wakeWordEnabled]);
+  }, [interrupt, language, router, speak, state, submitCommand, transitionTo, wakeWordEnabled]);
 
   const value = useMemo<VoiceContextValue>(
     () => ({
